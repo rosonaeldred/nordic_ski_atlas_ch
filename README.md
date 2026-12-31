@@ -22,7 +22,7 @@ An interactive, multilingual map for discovering cross-country skiing areas acro
 
 ### 1. All Four Swiss Language Regions (EN Default + DE / FR / IT)
 - Defaults to **English**, with an instant **`EN | DE | FR | IT`** toggle using authentic regional terminology (*Cross-country*, *Langlauf*, *Ski de fond*, *Sci di fondo*).
-- Covers **36 curated Swiss hubs** across Jura & Romandie (e.g., Vallée de Joux, La Vue-des-Alpes, Les Mosses, Franches-Montagnes, Les Pléiades), Valais (Goms, Crans-Montana, Val Ferret, Val d'Anniviers, Val d'Hérens, Verbier), Central & Bern (Kandersteg, Engstligenalp, Sparenmoos, Gstaad, Gantrisch, Melchsee-Frutt, Engelberg, Andermatt, Einsiedeln, Studen, Sattel-Hochstuckli), Graubünden & Engadin (St. Moritz/Maloja, Davos Klosters, Lenzerheide, Scuol, Val Müstair, Sedrun, Splügen, Flims, Val Bregaglia), Ticino (Campra, Val Bedretto), and Eastern CH (Gais/Appenzell, Toggenburg).
+- Covers **38 curated Swiss hubs** across Jura & Romandie (e.g., Vallée de Joux, La Vue-des-Alpes, Les Mosses, Franches-Montagnes, Les Pléiades), Valais (Goms, Crans-Montana, Val Ferret, Val d'Anniviers, Val d'Hérens, Verbier), Central & Bern (Kandersteg, Sunnbüel, Adelboden – Tal, Adelboden – Engstligenalp, Sparenmoos, Gstaad, Gantrisch, Melchsee-Frutt, Engelberg, Andermatt, Einsiedeln, Studen, Sattel-Hochstuckli), Graubünden & Engadin (St. Moritz/Maloja, Davos Klosters, Lenzerheide, Scuol, Val Müstair, Sedrun, Splügen, Flims, Val Bregaglia), Ticino (Campra, Val Bedretto), and Eastern CH (Gais/Appenzell, Toggenburg).
 
 ### 2. Unambiguous Public Transit (**ÖPNV**) Planning
 - Search **any Swiss town, village, or station** via live `transport.opendata.ch` autocomplete.
@@ -70,11 +70,22 @@ All external APIs are free, require **no API keys**, and support direct browser 
 
 | Service | Purpose | Cache TTL |
 | --- | --- | --- |
-| **[Swisstopo WMTS](https://www.swisstopo.ch)** | National topo maps (grey/color), wildlife quiet zones, slope > 30° | CDN cached |
+| **[Swisstopo WMTS](https://www.swisstopo.ch)** | Monochrome national topo map (`pixelkarte-grau`) & slope > 30° | CDN cached |
 | **[Swisstopo REST Profile API](https://api3.geo.admin.ch)** | DEM elevation profiles & cumulative climb/descent | 7 days |
 | **[transport.opendata.ch](https://transport.opendata.ch)** | Live SBB, RhB, PostAuto stations, connections & transit zones | 20 min |
 | **[OpenStreetMap Overpass API](https://www.openstreetmap.org)** | Live `piste:type=nordic` trail geometries & tags (with mirror fallback) | 24 hours |
 | **[Open-Meteo API](https://open-meteo.com)** | Ambient snow depth, temperature & 48h snowfall model estimate | 30 min |
+| **[InfoSnow (`infosnow.ch`)](https://infosnow.ch/portal/?lang=en&saison=1&p=1)** | Direct per-area live snow & *Loipen* links (37 of 38 hubs, EN/DE/FR/IT) | Direct link |
+
+### Why InfoSnow Reports Are Linked Instead of Parsed
+
+Most Swiss resorts publish live *Loipen* status (open/closed tracks, classic vs. skating counts, km open, snow depth, and timestamps) through **InfoSnow** (run by APG|SGA Mountain). **37 of our 38 hubs** link straight to their verified InfoSnow portal page (e.g., Kandersteg `id=394`, Sunnbüel `p=218`, Goms `p=401`, Adelboden `p=115`, Engstligenalp `p=113`).
+
+We link to those pages instead of parsing them automatically for four reasons:
+1. **Browser blocking (CORS):** Because NordicAtlas CH is a pure static site on GitHub Pages, `infosnow.ch` does not allow direct browser `fetch()` requests.
+2. **No self-service public API:** InfoSnow offers XML and JSON APIs, but credentials cannot be self-generated—they are issued by APG|SGA Mountain under partner agreements (typically for resorts and tourism organizations).
+3. **Inconsistent public embed widgets:** Across all 37 mapped InfoSnow hubs, only **3** return data on the lightweight `web-wi-js` HTML widget (**Kandersteg `394`**, **Evolène `63`**, and **Vallée de Joux `399`**)—and only **2** of those include a cross-country (*Langlauf*) section. Most others only render inside the full portal wrapper, so even a scheduled GitHub Action without partner credentials would cover almost nothing.
+4. **Fragility & terms of use:** Scraped HTML breaks whenever markup changes, whereas direct deep links stay accurate, respectful, and $0/month with no maintenance overhead.
 
 ---
 
