@@ -1,6 +1,9 @@
 /**
  * @license
- * SPDX-License-Identifier: Apache-2.0
+ * SPDX-License-Identifier: GPL-3.0-only
+ * Copyleft open source: anyone may use, modify, and share this code,
+ * provided distributed derivatives are also released under GPL-3.0.
+ * See: https://choosealicense.com/licenses/gpl-3.0/
  */
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {

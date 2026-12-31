@@ -131,4 +131,4 @@ Because everything lives in clean TypeScript data files, yearly updates take onl
 
 ## License
 
-Apache-2.0
+**[GPL-3.0](https://choosealicense.com/licenses/gpl-3.0/)** — Copyleft open-source license: anyone can use, modify, and share this code, but distributed modifications or derivative works must also be released under GPL-3.0. *(Applies to this repository's source code only; external data from Swisstopo, OpenStreetMap, `transport.opendata.ch`, Open-Meteo, and InfoSnow remain under their respective terms and attribution requirements.)*
