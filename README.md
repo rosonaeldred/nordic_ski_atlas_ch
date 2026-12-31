@@ -3,6 +3,8 @@
 An interactive, multilingual map for discovering cross-country skiing areas across Switzerland — covering **German (*Langlauf*)**, **French (*Ski de fond*)**, **Italian (*Sci di fondo*)**, and **Romansh (*Passlung*)** regions — with live Swiss public transit (**ÖPNV**) travel times, Chronotrains-style reachability zones, downhill-style trail visualization on Swisstopo maps, elevation profiles, snow-based closure inference, webcam links, cableway access notes, and ski school links.
 
 > **100% static & free to host.** Every map layer and data source supports direct browser requests (CORS) with no API keys or backend server required, so the repository deploys straight to **GitHub Pages** at zero cost.
+>
+> *Looking for implementation details (TypeScript, caching, IDW transit-zone canvas, data flow)?* See **[Technical Architecture](docs/ARCHITECTURE.md)**.
 
 ---
 
