@@ -735,6 +735,7 @@ export default function App() {
               <div className="absolute inset-0 lg:static lg:inset-auto z-[490] flex lg:h-full">
                 <AreaDetailDrawer
                   t={t}
+                  lang={lang}
                   hub={selectedHub}
                   transit={transitMap[selectedHub.id]}
                   snow={snowMap[selectedHub.id]}

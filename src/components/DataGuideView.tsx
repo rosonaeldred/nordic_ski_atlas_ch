@@ -30,6 +30,12 @@ const SOURCES = [
     status: 'Weather model estimate',
     url: 'https://open-meteo.com',
   },
+  {
+    name: 'InfoSnow (infosnow.ch · APG|SGA Mountain)',
+    role: 'De-facto Swiss resort snow & Loipen reporting platform. 37 of 38 hubs link directly to their verified InfoSnow portal page in EN/DE/FR/IT (plus regional tourism reports and webcams).',
+    status: 'Direct per-area deep links',
+    url: 'https://infosnow.ch/portal/?lang=en&saison=1&p=1',
+  },
 ];
 
 export function DataGuideView({t}: DataGuideViewProps) {
@@ -126,14 +132,33 @@ export function DataGuideView({t}: DataGuideViewProps) {
           </div>
           <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-2 md:col-span-2">
             <h3 className="text-sm font-semibold text-[#0F172A]">
+              Why InfoSnow reports are linked instead of live-scraped in the browser
+            </h3>
+            <p className="text-xs text-[#475569] leading-relaxed">
+              Almost every hub in this catalog (37 of 38) has a verified{' '}
+              <strong>InfoSnow</strong> page with live trail counts, snow reports,
+              and timestamps. However, <code>infosnow.ch</code> does not send browser
+              CORS headers for static sites hosted on GitHub Pages, and its
+              structured XML/JSON APIs require partner credentials. Linking directly
+              to each area’s verified page (e.g., Kandersteg <code>id=394</code>,
+              Sunnbüel <code>p=218</code>, Goms <code>p=401</code>) keeps the app
+              accurate, respectful, and $0/month. If you later want automated
+              open-km snapshots for hubs with public embed widgets, a free
+              scheduled GitHub Action can update a static JSON file without adding
+              a backend server.
+            </p>
+          </div>
+          <div className="bg-white border border-[#E2E8F0] rounded-lg p-5 space-y-2 md:col-span-2">
+            <h3 className="text-sm font-semibold text-[#0F172A]">
               Hosting & Open-Source Note (GitHub Pages Ready)
             </h3>
             <p className="text-xs text-[#475569] leading-relaxed">
               NordicAtlas CH runs entirely in the browser with no backend server
-              or API keys required. All four external services support CORS and
-              results are cached locally in your browser (20 min for ÖPNV
-              timetables, 30 min for snow models, 24 h for trail geometry) so the
-              app stays fast and polite to public infrastructure—and can be
+              or API keys required. The four live data services (Swisstopo,
+              transport.opendata.ch, OpenStreetMap Overpass, and Open-Meteo) all
+              support CORS and results are cached locally in your browser (20 min
+              for ÖPNV timetables, 30 min for snow models, 24 h for trail geometry)
+              so the app stays fast and polite to public infrastructure—and can be
               hosted free on GitHub Pages straight from the repository.
             </p>
           </div>

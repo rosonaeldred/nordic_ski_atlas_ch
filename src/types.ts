@@ -56,6 +56,7 @@ export interface SkiAreaHub {
   hasSnowmaking: boolean;
   snowmakingNote?: string;
   reportUrl: string;
+  infosnowId?: number;
   webcamUrl: string;
   webcamLabel?: string;
 }

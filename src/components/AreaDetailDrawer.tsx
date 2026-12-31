@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type {
   ElevationPoint,
+  Language,
   SkiAreaHub,
   SnowEstimate,
   TrailSegment,
@@ -31,6 +32,7 @@ import {ElevationChart} from './ElevationChart';
 
 interface AreaDetailDrawerProps {
   t: Translations;
+  lang: Language;
   hub: SkiAreaHub;
   transit?: TransitEstimate;
   snow?: SnowEstimate;
@@ -59,6 +61,7 @@ const DIFF_COLOR: Record<TrailSegment['difficulty'], string> = {
 
 export function AreaDetailDrawer({
   t,
+  lang,
   hub,
   transit,
   snow,
@@ -305,13 +308,13 @@ export function AreaDetailDrawer({
             </div>
           )}
 
-          {/* Direct Report + Live Webcam buttons */}
+          {/* Direct Report + InfoSnow + Live Webcam buttons */}
           <div className="grid grid-cols-2 gap-2">
             <a
               href={hub.reportUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-[#0B5CAD] bg-white border border-[#0B5CAD]/40 rounded-md hover:bg-[#EFF6FF] transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-[#1E40AF] bg-white border border-[#1E40AF]/40 rounded-md hover:bg-[#EFF6FF] transition-colors whitespace-nowrap"
             >
               {t.officialReport}
               <ExternalLink className="w-3.5 h-3.5" />
@@ -325,6 +328,17 @@ export function AreaDetailDrawer({
               <Camera className="w-3.5 h-3.5 text-[#475569]" />
               {t.liveWebcam}
             </a>
+            {hub.infosnowId && (
+              <a
+                href={`https://infosnow.ch/portal/?lang=${lang}&saison=1&p=${hub.infosnowId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="col-span-2 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#0F172A] bg-[#F8FAFC] border border-[#CBD5E1] rounded-md hover:bg-[#EFF6FF] hover:border-[#1E40AF]/40 transition-colors whitespace-nowrap"
+              >
+                InfoSnow live snow &amp; Loipen report
+                <ExternalLink className="w-3.5 h-3.5 text-[#1E40AF]" />
+              </a>
+            )}
           </div>
         </section>
 
