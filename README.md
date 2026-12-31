@@ -87,6 +87,8 @@ We link to those pages instead of parsing them automatically for four reasons:
 3. **Inconsistent public embed widgets:** Across all 37 mapped InfoSnow hubs, only **3** return data on the lightweight `web-wi-js` HTML widget (**Kandersteg `394`**, **Evolène `63`**, and **Vallée de Joux `399`**)—and only **2** of those include a cross-country (*Langlauf*) section. Most others only render inside the full portal wrapper, so even a scheduled GitHub Action without partner credentials would cover almost nothing.
 4. **Fragility & terms of use:** Scraped HTML breaks whenever markup changes, whereas direct deep links stay accurate, respectful, and $0/month with no maintenance overhead.
 
+*Note on official API access:* There is no self-serve pricing tier or personal signup for InfoSnow's XML/JSON APIs—credentials use signed public/private key pairs issued under partner agreements (which would also require a small backend proxy rather than pure static GitHub Pages). For commercial or institutional apps inquiring about live feeds, see **[infosnow.ch](https://infosnow.ch)** (APG|SGA Mountain), **Switzerland Tourism's WISPO feed** via **[stnet.ch](https://www.stnet.ch)**, or **[discover.swiss](https://www.discover.swiss)**.
+
 ---
 
 ## Local Development
