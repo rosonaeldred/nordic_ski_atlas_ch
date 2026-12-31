@@ -51,21 +51,33 @@ export function formatMeters(n: number): string {
   return `${Math.round(n).toLocaleString('en-US').replace(/,/g, "'")} m`;
 }
 
+/**
+ * Colorblind-safe (deuteranopia, protanopia, tritanopia) transit duration palette
+ * inspired by Okabe-Ito & Viridis — zero red-green collision, high luminance steps
+ * so fast vs. slow zones read clearly over pale grey Swisstopo maps.
+ */
 export function getTransitColor(minutes: number | null | undefined): string {
-  if (minutes === null || minutes === undefined) return '#64748B';
-  if (minutes <= 45) return '#0F766E'; // Deep teal
-  if (minutes <= 90) return '#15803D'; // Forest green
-  if (minutes <= 135) return '#B45309'; // Warm ochre
-  if (minutes <= 180) return '#C2410C'; // Alpine rust
-  return '#64748B'; // Muted slate
+  if (minutes === null || minutes === undefined) return '#475569';
+  if (minutes <= 45) return '#1E40AF'; // Deep blue
+  if (minutes <= 90) return '#0284C7'; // Sky blue / cyan
+  if (minutes <= 135) return '#EAB308'; // Warm gold
+  if (minutes <= 180) return '#7E22CE'; // Rich purple
+  return '#64748B'; // Neutral slate
+}
+
+export function getTransitTextColor(minutes: number | null | undefined): string {
+  if (minutes !== null && minutes !== undefined && minutes > 90 && minutes <= 135) {
+    return '#0F172A'; // High-contrast dark ink on warm gold
+  }
+  return '#FFFFFF';
 }
 
 export function getTransitZoneRgba(minutes: number): [number, number, number, number] {
-  if (minutes <= 45) return [15, 118, 110, 92]; // Teal
-  if (minutes <= 90) return [21, 128, 61, 76]; // Green
-  if (minutes <= 135) return [180, 83, 9, 68]; // Amber/ochre
-  if (minutes <= 180) return [194, 65, 12, 54]; // Rust
-  return [148, 163, 184, 30]; // Faint outer slate
+  if (minutes <= 45) return [30, 64, 175, 92]; // Deep blue
+  if (minutes <= 90) return [14, 165, 233, 76]; // Sky blue
+  if (minutes <= 135) return [234, 179, 8, 86]; // Warm gold
+  if (minutes <= 180) return [126, 34, 206, 62]; // Rich purple
+  return [100, 116, 139, 28]; // Faint outer slate
 }
 
 export function inferAreaStatus(

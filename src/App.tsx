@@ -9,7 +9,6 @@ import {
   ElevationPoint,
   FilterState,
   Language,
-  MapBaseLayer,
   SkiAreaHub,
   SnowEstimate,
   SortKey,
@@ -26,6 +25,7 @@ import {fetchHubTrails} from './services/trailsApi';
 import {fetchTrailElevation, type ElevationSummary} from './services/elevationApi';
 import {
   defaultDepartureInputs,
+  formatDuration,
   haversineKm,
   inferAreaStatus,
 } from './utils/format';
@@ -34,6 +34,8 @@ import {FilterSidebar} from './components/FilterSidebar';
 import {AreaDetailDrawer} from './components/AreaDetailDrawer';
 import {AreasTableView} from './components/AreasTableView';
 import {DataGuideView} from './components/DataGuideView';
+import {OriginSearchInput} from './components/OriginSearchInput';
+import {AreaSearchInput, normalizeSearch} from './components/AreaSearchInput';
 
 const ALL_STATUSES: DerivedStatus[] = [
   'open',
@@ -53,6 +55,7 @@ const INITIAL_FILTERS: FilterState = {
   styles: [],
   litOnly: false,
   favoritesOnly: false,
+  openKmOnly: false,
   lessonFilters: [],
   searchText: '',
 };
@@ -87,13 +90,9 @@ export default function App() {
     maxTravelMin: readPref<number>('maxTravelMin', 240),
   }));
   const [sortKey, setSortKey] = useState<SortKey>('travelTime');
-  const [baseLayer, setBaseLayer] = useState<MapBaseLayer>(() =>
-    readPref<MapBaseLayer>('baseLayer', 'grey')
-  );
   const [showZones, setShowZones] = useState<boolean>(() =>
     readPref<boolean>('showZones', true)
   );
-  const [showWildlife, setShowWildlife] = useState(false);
   const [showSlope, setShowSlope] = useState(false);
   const [favorites, setFavorites] = useState<Set<string>>(
     () => new Set(readPref<string[]>('favorites', []))
@@ -129,7 +128,6 @@ export default function App() {
   useEffect(() => writePref('lang', lang), [lang]);
   useEffect(() => writePref('origin', origin), [origin]);
   useEffect(() => writePref('maxTravelMin', filters.maxTravelMin), [filters.maxTravelMin]);
-  useEffect(() => writePref('baseLayer', baseLayer), [baseLayer]);
   useEffect(() => writePref('showZones', showZones), [showZones]);
   useEffect(() => writePref('favorites', Array.from(favorites)), [favorites]);
 
@@ -424,7 +422,7 @@ export default function App() {
 
   // Derive filtered & sorted areas list
   const rankedAreas = useMemo(() => {
-    const q = filters.searchText.trim().toLowerCase();
+    const q = normalizeSearch(filters.searchText.trim());
 
     const list = SKI_AREA_HUBS.map((hub) => {
       const transit = transitMap[hub.id];
@@ -440,7 +438,7 @@ export default function App() {
             ? 0
             : null;
       return {hub, transit, snow, status, openKm};
-    }).filter(({hub, transit, snow, status}) => {
+    }).filter(({hub, transit, snow, status, openKm}) => {
       if (
         filters.maxTravelMin < 240 &&
         transit?.bestDurationMin !== null &&
@@ -467,6 +465,7 @@ export default function App() {
         return false;
       }
       if (filters.favoritesOnly && !favorites.has(hub.id)) return false;
+      if (filters.openKmOnly && !(openKm !== null && openKm > 0)) return false;
       if (filters.lessonFilters.length > 0) {
         const flags = getHubLessonFlags(hub.id);
         if (filters.lessonFilters.includes('private') && !flags.privateLessons) return false;
@@ -474,7 +473,7 @@ export default function App() {
         if (filters.lessonFilters.includes('camps') && !flags.camps) return false;
       }
       if (q) {
-        const hay = `${hub.name} ${hub.canton} ${hub.transitStop} ${t.regions[hub.region]}`.toLowerCase();
+        const hay = normalizeSearch(`${hub.name} ${hub.canton} ${hub.transitStop} ${t.regions[hub.region]}`);
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -595,30 +594,82 @@ export default function App() {
       {/* Main Content Area */}
       {view === 'map' && (
         <main className="flex-1 flex flex-col lg:flex-row overflow-hidden relative">
-          {/* Mobile List / Map Switcher */}
-          <div className="lg:hidden flex border-b border-[#E2E8F0] bg-white shrink-0">
-            <button
-              type="button"
-              onClick={() => setMobilePanel('map')}
-              className={`flex-1 py-2 text-xs font-medium cursor-pointer ${
-                mobilePanel === 'map'
-                  ? 'text-[#0B5CAD] border-b-2 border-[#0B5CAD]'
-                  : 'text-[#475569]'
-              }`}
-            >
-              {t.navMap}
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobilePanel('list')}
-              className={`flex-1 py-2 text-xs font-medium cursor-pointer ${
-                mobilePanel === 'list'
-                  ? 'text-[#0B5CAD] border-b-2 border-[#0B5CAD]'
-                  : 'text-[#475569]'
-              }`}
-            >
-              {t.skiAreasHeading(rankedAreas.length)}
-            </button>
+          {/* Mobile List / Map Switcher + Always-Visible Origin Input on narrow viewports */}
+          <div className="lg:hidden bg-white border-b border-[#E2E8F0] shrink-0">
+            <div className="flex border-b border-[#F1F5F9]">
+              <button
+                type="button"
+                onClick={() => setMobilePanel('map')}
+                className={`flex-1 py-2 text-xs font-medium cursor-pointer ${
+                  mobilePanel === 'map'
+                    ? 'text-[#1E40AF] border-b-2 border-[#1E40AF]'
+                    : 'text-[#475569]'
+                }`}
+              >
+                {t.navMap}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobilePanel('list')}
+                className={`flex-1 py-2 text-xs font-medium cursor-pointer ${
+                  mobilePanel === 'list'
+                    ? 'text-[#1E40AF] border-b-2 border-[#1E40AF]'
+                    : 'text-[#475569]'
+                }`}
+              >
+                {t.skiAreasHeading(rankedAreas.length)}
+              </button>
+            </div>
+            {mobilePanel === 'map' && (
+              <div className="px-3 py-2 space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <OriginSearchInput
+                    valueName={origin.name}
+                    lat={origin.lat}
+                    lng={origin.lng}
+                    label={t.fromLabel}
+                    placeholder={t.fromPlaceholder}
+                    compact
+                    onSelect={setOrigin}
+                    skiAreaHubs={SKI_AREA_HUBS}
+                    onSelectArea={handleSelectHub}
+                  />
+                  <AreaSearchInput
+                    value={filters.searchText}
+                    onChange={(value) => handleUpdateFilters({searchText: value})}
+                    hubs={SKI_AREA_HUBS}
+                    onSelectHub={handleSelectHub}
+                    label={t.colArea}
+                    placeholder={t.tableSearchPlaceholder}
+                    compact
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-medium text-[#475569] whitespace-nowrap">
+                    {t.maxTransitLabel}
+                  </span>
+                  <input
+                    type="range"
+                    min={30}
+                    max={240}
+                    step={15}
+                    value={filters.maxTravelMin}
+                    onChange={(e) =>
+                      handleUpdateFilters({maxTravelMin: Number(e.target.value)})
+                    }
+                    aria-label={t.maxTransitLabel}
+                    className="alpine-slider flex-1 min-w-[68px]"
+                    style={{
+                      background:
+                        'linear-gradient(to right, #1E40AF 0%, #0284C7 30%, #EAB308 58%, #7E22CE 82%, #64748B 100%)',
+                    }}
+                  />
+                  <span className="text-[11px] font-mono-tabular font-semibold text-[#0F172A] whitespace-nowrap w-[44px] text-right">
+                    {filters.maxTravelMin >= 240 ? '4h+' : formatDuration(filters.maxTravelMin)}
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Left Filter & Ski Areas Rail */}
@@ -635,6 +686,7 @@ export default function App() {
               filters={filters}
               sortKey={sortKey}
               rankedAreas={rankedAreas}
+              allHubs={SKI_AREA_HUBS}
               selectedHubId={selectedHubId}
               favorites={favorites}
               transitProgress={transitProgress}
@@ -668,16 +720,12 @@ export default function App() {
               trails={filteredTrails}
               selectedTrailId={selectedTrailId}
               hoveredPoint={hoveredPoint}
-              baseLayer={baseLayer}
               showZones={showZones}
-              showWildlife={showWildlife}
               showSlope={showSlope}
               maxTravelMin={filters.maxTravelMin}
               onSelectHub={handleSelectHub}
               onSelectTrail={handleSelectTrail}
-              onChangeBaseLayer={setBaseLayer}
               onToggleZones={setShowZones}
-              onToggleWildlife={() => setShowWildlife((v) => !v)}
               onToggleSlope={() => setShowSlope((v) => !v)}
               resetSignal={resetSignal}
             />
@@ -719,12 +767,14 @@ export default function App() {
       {view === 'areas' && (
         <AreasTableView
           t={t}
-          originName={origin.name}
+          origin={origin}
+          filters={filters}
           areas={rankedAreas}
           sortKey={sortKey}
-          searchText={filters.searchText}
           favorites={favorites}
-          onSearchTextChange={(value) => handleUpdateFilters({searchText: value})}
+          onChangeOrigin={setOrigin}
+          onUpdateFilters={handleUpdateFilters}
+          onResetFilters={handleResetFilters}
           onChangeSortKey={setSortKey}
           onOpenOnMap={handleSelectHub}
           onToggleFavorite={handleToggleFavorite}

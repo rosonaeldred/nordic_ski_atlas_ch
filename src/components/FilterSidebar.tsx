@@ -1,12 +1,10 @@
-import {useEffect, useRef, useState} from 'react';
+import {useState} from 'react';
 import {
   ChevronDown,
   ChevronUp,
   RotateCcw,
-  Search,
   Star,
   TramFront,
-  X,
 } from 'lucide-react';
 import type {
   AccessType,
@@ -18,10 +16,8 @@ import type {
   SortKey,
   TrailDifficulty,
   TransitEstimate,
-  TransitLocation,
 } from '../types';
 import type {Translations} from '../i18n/translations';
-import {searchSwissStations} from '../services/transitApi';
 import {
   formatAltitudeBand,
   formatDuration,
@@ -29,6 +25,8 @@ import {
   getTransitColor,
   inferAreaStatus,
 } from '../utils/format';
+import {AreaSearchInput, normalizeSearch} from './AreaSearchInput';
+import {OriginSearchInput} from './OriginSearchInput';
 
 interface RankedArea {
   hub: SkiAreaHub;
@@ -46,6 +44,7 @@ interface FilterSidebarProps {
   filters: FilterState;
   sortKey: SortKey;
   rankedAreas: RankedArea[];
+  allHubs: SkiAreaHub[];
   selectedHubId: string | null;
   favorites: Set<string>;
   transitProgress: {done: number; total: number; loading: boolean};
@@ -79,8 +78,8 @@ const STATUS_KEYS: DerivedStatus[] = [
 const DIFF_KEYS: TrailDifficulty[] = ['easy', 'medium', 'hard', 'unknown'];
 
 const DIFF_SWATCH: Record<TrailDifficulty, string> = {
-  easy: '#2563EB',
-  medium: '#DC2626',
+  easy: '#1D4ED8',
+  medium: '#D55E00',
   hard: '#111827',
   unknown: '#94A3B8',
 };
@@ -95,6 +94,7 @@ export function FilterSidebar({
   filters,
   sortKey,
   rankedAreas,
+  allHubs,
   selectedHubId,
   favorites,
   transitProgress,
@@ -108,65 +108,10 @@ export function FilterSidebar({
   onToggleFavorite,
   onRetryTransit,
 }: FilterSidebarProps) {
-  const [originQuery, setOriginQuery] = useState(origin.name);
-  const [suggestions, setSuggestions] = useState<TransitLocation[]>([]);
-  const [showSuggest, setShowSuggest] = useState(false);
-  const [suggestLoading, setSuggestLoading] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const boxRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    setOriginQuery(origin.name);
-  }, [origin.name]);
-
-  // Close suggestions on outside click
-  useEffect(() => {
-    const onDocClick = (e: MouseEvent) => {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) {
-        setShowSuggest(false);
-      }
-    };
-    document.addEventListener('mousedown', onDocClick);
-    return () => document.removeEventListener('mousedown', onDocClick);
-  }, []);
-
-  // Debounced station autocomplete against transport.opendata.ch
-  useEffect(() => {
-    if (!showSuggest) return;
-    const trimmed = originQuery.trim();
-    if (trimmed.length < 2 || trimmed === origin.name) {
-      setSuggestions([]);
-      return;
-    }
-    const ctrl = new AbortController();
-    const timer = window.setTimeout(async () => {
-      setSuggestLoading(true);
-      try {
-        const list = await searchSwissStations(trimmed, ctrl.signal);
-        setSuggestions(list);
-      } catch {
-        setSuggestions([]);
-      } finally {
-        setSuggestLoading(false);
-      }
-    }, 260);
-    return () => {
-      window.clearTimeout(timer);
-      ctrl.abort();
-    };
-  }, [originQuery, origin.name, showSuggest]);
 
   const toggleInArray = <T,>(arr: T[], item: T): T[] =>
     arr.includes(item) ? arr.filter((x) => x !== item) : [...arr, item];
-
-  const handlePickStation = (st: TransitLocation) => {
-    const lat = st.coordinate?.x ?? origin.lat;
-    const lng = st.coordinate?.y ?? origin.lng;
-    setOriginQuery(st.name);
-    setShowSuggest(false);
-    setSuggestions([]);
-    onChangeOrigin({id: st.id, name: st.name, lat, lng});
-  };
 
   const hasActiveFilters =
     filters.maxTravelMin < 240 ||
@@ -177,8 +122,10 @@ export function FilterSidebar({
     filters.accessTypes.length > 0 ||
     filters.difficulties.length > 0 ||
     filters.lessonFilters.length > 0 ||
+    filters.openKmOnly ||
     filters.favoritesOnly ||
-    filters.litOnly;
+    filters.litOnly ||
+    filters.searchText.trim().length > 0;
 
   const accessMode: 'all' | AccessType =
     filters.accessTypes.length === 1 ? filters.accessTypes[0] : 'all';
@@ -187,57 +134,17 @@ export function FilterSidebar({
     <aside className="w-full lg:w-[350px] lg:shrink-0 h-full bg-white border-r border-[#E2E8F0] flex flex-col overflow-hidden">
       {/* Top Origin & Core Sliders */}
       <div className="p-4 border-b border-[#E2E8F0] space-y-3 shrink-0">
-        {/* Origin station autocomplete */}
-        <div ref={boxRef} className="relative">
-          <label className="block text-[11px] font-medium text-[#475569] mb-1">
-            {t.fromLabel}
-          </label>
-          <div className="relative flex items-center">
-            <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 pointer-events-none" />
-            <input
-              type="text"
-              value={originQuery}
-              onFocus={() => setShowSuggest(true)}
-              onChange={(e) => {
-                setOriginQuery(e.target.value);
-                setShowSuggest(true);
-              }}
-              placeholder={t.fromPlaceholder}
-              className="w-full pl-8 pr-7 py-1.5 text-sm bg-[#F8FAFC] border border-[#CBD5E1] rounded-md text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0B5CAD]/30 focus:border-[#0B5CAD]"
-            />
-            {originQuery && (
-              <button
-                type="button"
-                onClick={() => {
-                  setOriginQuery('');
-                  setShowSuggest(true);
-                }}
-                aria-label="Clear origin"
-                className="absolute right-2 text-[#64748B] hover:text-[#0F172A] cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-          {showSuggest && (suggestions.length > 0 || suggestLoading) && (
-            <div className="absolute left-0 right-0 top-full mt-1 z-[600] bg-white border border-[#CBD5E1] rounded-md shadow-lg max-h-56 overflow-y-auto thin-scroll">
-              {suggestLoading && suggestions.length === 0 && (
-                <div className="px-3 py-2 text-xs text-[#64748B]">Searching stations...</div>
-              )}
-              {suggestions.map((st, idx) => (
-                <button
-                  key={`${st.id ?? st.name}-${idx}`}
-                  type="button"
-                  onClick={() => handlePickStation(st)}
-                  className="w-full text-left px-3 py-2 text-xs hover:bg-[#F1F5F9] text-[#0F172A] flex items-center justify-between gap-2 cursor-pointer border-b last:border-b-0 border-[#F1F5F9]"
-                >
-                  <span className="truncate font-medium">{st.name}</span>
-                  <span className="text-[10px] text-[#64748B] shrink-0">SBB / ÖPNV</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        {/* Origin station autocomplete (also surfaces matching ski areas if typed here) */}
+        <OriginSearchInput
+          valueName={origin.name}
+          lat={origin.lat}
+          lng={origin.lng}
+          label={t.fromLabel}
+          placeholder={t.fromPlaceholder}
+          onSelect={onChangeOrigin}
+          skiAreaHubs={allHubs}
+          onSelectArea={onSelectHub}
+        />
 
         {/* Departure Date & Time */}
         <div className="grid grid-cols-2 gap-2">
@@ -281,7 +188,7 @@ export function FilterSidebar({
             className="alpine-slider w-full"
             style={{
               background:
-                'linear-gradient(to right, #0F766E 0%, #15803D 35%, #B45309 65%, #C2410C 85%, #CBD5E1 100%)',
+                'linear-gradient(to right, #1E40AF 0%, #0284C7 30%, #EAB308 58%, #7E22CE 82%, #64748B 100%)',
             }}
           />
         </div>
@@ -353,6 +260,41 @@ export function FilterSidebar({
             ) : (
               <ChevronDown className="w-3.5 h-3.5" />
             )}
+          </button>
+        </div>
+
+        {/* One-click Open km > 0 & Hide no-snow toggles */}
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onUpdateFilters({openKmOnly: !filters.openKmOnly})}
+            className={`flex-1 py-1 px-2 text-[11px] font-medium rounded border cursor-pointer transition-colors whitespace-nowrap ${
+              filters.openKmOnly
+                ? 'bg-[#1E40AF] border-[#1E40AF] text-white'
+                : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#334155] hover:border-[#94A3B8]'
+            }`}
+          >
+            {t.openKmOnlyLabel}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const hasNoSnow = filters.statuses.includes('likely_closed_no_snow');
+              onUpdateFilters({
+                statuses: hasNoSnow
+                  ? filters.statuses.filter((s) => s !== 'likely_closed_no_snow')
+                  : [...filters.statuses, 'likely_closed_no_snow'],
+              });
+            }}
+            className={`flex-1 py-1 px-2 text-[11px] font-medium rounded border cursor-pointer transition-colors whitespace-nowrap ${
+              !filters.statuses.includes('likely_closed_no_snow')
+                ? 'bg-[#0F172A] border-[#0F172A] text-white'
+                : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#334155] hover:border-[#94A3B8]'
+            }`}
+          >
+            {filters.statuses.includes('likely_closed_no_snow')
+              ? 'Hide no-snow'
+              : 'No-snow hidden'}
           </button>
         </div>
 
@@ -540,34 +482,62 @@ export function FilterSidebar({
         </div>
       </div>
 
-      {/* Ski areas (N) header + sort dropdown */}
-      <div className="px-4 py-2 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between gap-2 shrink-0">
-        <h2 className="text-xs font-semibold text-[#0F172A] whitespace-nowrap">
-          {t.skiAreasHeading(rankedAreas.length)}
-        </h2>
-        <select
-          value={sortKey}
-          onChange={(e) => onChangeSortKey(e.target.value as SortKey)}
-          aria-label={t.sortBy}
-          className="text-[11px] font-medium text-[#334155] bg-transparent border border-[#CBD5E1] rounded px-1.5 py-0.5 cursor-pointer focus:outline-none focus:border-[#0B5CAD]"
-        >
-          <option value="travelTime">{t.sortTravelTime}</option>
-          <option value="snowDepth">{t.sortSnowDepth}</option>
-          <option value="altitude">{t.sortAltitude}</option>
-          <option value="totalKm">{t.sortTotalKm}</option>
-          <option value="openKm">{t.sortOpenKm}</option>
-        </select>
+      {/* Ski areas (N) header + sort dropdown + area-name search */}
+      <div className="px-4 py-2 bg-[#F8FAFC] border-b border-[#E2E8F0] space-y-2 shrink-0">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-xs font-semibold text-[#0F172A] whitespace-nowrap">
+            {t.skiAreasHeading(rankedAreas.length)}
+          </h2>
+          <select
+            value={sortKey}
+            onChange={(e) => onChangeSortKey(e.target.value as SortKey)}
+            aria-label={t.sortBy}
+            className="text-[11px] font-medium text-[#334155] bg-transparent border border-[#CBD5E1] rounded px-1.5 py-0.5 cursor-pointer focus:outline-none focus:border-[#0B5CAD]"
+          >
+            <option value="travelTime">{t.sortTravelTime}</option>
+            <option value="snowDepth">{t.sortSnowDepth}</option>
+            <option value="altitude">{t.sortAltitude}</option>
+            <option value="totalKm">{t.sortTotalKm}</option>
+            <option value="openKm">{t.sortOpenKm}</option>
+          </select>
+        </div>
+        <AreaSearchInput
+          value={filters.searchText}
+          onChange={(value) => onUpdateFilters({searchText: value})}
+          hubs={allHubs}
+          onSelectHub={onSelectHub}
+          placeholder={t.tableSearchPlaceholder}
+        />
       </div>
 
       {/* Scrollable Ski Areas List — 5 core metrics clearly shown on every row */}
       <div className="flex-1 overflow-y-auto thin-scroll divide-y divide-[#F1F5F9]">
         {rankedAreas.length === 0 ? (
           <div className="p-6 text-center space-y-2">
-            <p className="text-sm text-[#475569]">{t.noAreasMatch}</p>
+            {(() => {
+              const q = normalizeSearch(filters.searchText.trim());
+              const hiddenByFilters =
+                q.length > 0 &&
+                allHubs.some((h) =>
+                  normalizeSearch(`${h.name} ${h.canton} ${h.transitStop}`).includes(q)
+                );
+              if (hiddenByFilters) {
+                return (
+                  <p className="text-sm text-[#475569]">
+                    &ldquo;{filters.searchText.trim()}&rdquo; matches a ski area, but it is hidden by your active filters (e.g. Max ÖPNV, altitude, snow, or Open km &gt; 0).
+                  </p>
+                );
+              }
+              return (
+                <p className="text-sm text-[#475569]">
+                  {filters.openKmOnly ? t.openKmEmptyHint : t.noAreasMatch}
+                </p>
+              );
+            })()}
             <button
               type="button"
               onClick={onResetFilters}
-              className="px-3 py-1.5 text-xs font-medium text-white bg-[#0B5CAD] rounded-md hover:bg-[#094A8C] cursor-pointer"
+              className="px-3 py-1.5 text-xs font-medium text-white bg-[#1E40AF] rounded-md hover:bg-[#1E3A8A] cursor-pointer"
             >
               {t.clearFilters}
             </button>

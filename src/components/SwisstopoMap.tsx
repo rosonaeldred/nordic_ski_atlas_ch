@@ -3,7 +3,6 @@ import L from 'leaflet';
 import type {
   DerivedStatus,
   ElevationPoint,
-  MapBaseLayer,
   SkiAreaHub,
   SnowEstimate,
   TrailSegment,
@@ -15,6 +14,7 @@ import {
   computeTrailStatus,
   formatDuration,
   getTransitColor,
+  getTransitTextColor,
   getTransitZoneRgba,
   inferAreaStatus,
 } from '../utils/format';
@@ -37,32 +37,25 @@ interface SwisstopoMapProps {
   trails: TrailSegment[];
   selectedTrailId: string | null;
   hoveredPoint: ElevationPoint | null;
-  baseLayer: MapBaseLayer;
   showZones: boolean;
-  showWildlife: boolean;
   showSlope: boolean;
   maxTravelMin: number;
   onSelectHub: (hubId: string) => void;
   onSelectTrail: (trailId: string) => void;
-  onChangeBaseLayer: (layer: MapBaseLayer) => void;
   onToggleZones: (show: boolean) => void;
-  onToggleWildlife: () => void;
   onToggleSlope: () => void;
   resetSignal: number;
 }
 
 const SWISSTOPO_GREY =
   'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-grau/default/current/3857/{z}/{x}/{y}.jpeg';
-const SWISSTOPO_COLOR =
-  'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg';
-const SWISSTOPO_WILDLIFE =
-  'https://wmts.geo.admin.ch/1.0.0/ch.bafu.wrz-wildruhezonen_portal/default/current/3857/{z}/{x}/{y}.png';
 const SWISSTOPO_SLOPE =
   'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.hangneigung-ueber_30/default/current/3857/{z}/{x}/{y}.png';
 
+// Colorblind-safe alpine trail difficulty colors (blue / Okabe-Ito vermilion / black / slate)
 const DIFF_COLORS: Record<TrailSegment['difficulty'], string> = {
-  easy: '#2563EB',
-  medium: '#DC2626',
+  easy: '#1D4ED8',
+  medium: '#D55E00',
   hard: '#111827',
   unknown: '#64748B',
 };
@@ -71,7 +64,8 @@ const CABLEWAY_SVG = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none
 
 /**
  * Custom HTML5 Canvas overlay drawing Chronotrains-style organic isochrone contours
- * clipped strictly to the Swiss border polygon using real resolved ÖPNV station durations.
+ * clipped strictly to the Swiss border polygon using real resolved ÖPNV station durations
+ * and a colorblind-safe blue → sky → gold → purple sequential scale.
  */
 function drawTransitZonesCanvas(
   canvas: HTMLCanvasElement,
@@ -92,7 +86,6 @@ function drawTransitZonesCanvas(
   if (samples.length < 3 || zoom >= 12) return;
   const zoomFade = zoom <= 9 ? 1 : Math.max(0.18, 1 - (zoom - 9) * 0.28);
 
-  // Clip drawing region to Switzerland national border
   ctx.save();
   ctx.beginPath();
   SWITZERLAND_BORDER.forEach(([lat, lng], i) => {
@@ -103,7 +96,6 @@ function drawTransitZonesCanvas(
   ctx.closePath();
   ctx.clip();
 
-  // Compute grid on downsampled buffer for silky 60fps rendering
   const step = 4;
   const gw = Math.ceil(size.x / step);
   const gh = Math.ceil(size.y / step);
@@ -124,7 +116,7 @@ function drawTransitZonesCanvas(
 
   const img = octx.createImageData(gw, gh);
   const data = img.data;
-  const power = 2.6; // sharper rail-corridor contour separation
+  const power = 2.6;
   const bandAt = (m: number) => {
     if (m <= 45) return 0;
     if (m <= 90) return 1;
@@ -164,17 +156,16 @@ function drawTransitZonesCanvas(
       gridBand[gy * gw + gx] = b;
 
       const idx = (gy * gw + gx) * 4;
-      // Softly attenuate regions above the user's max travel time slider
       const overCap = est > maxTravelMin + 15;
       const [r, g, bl, a] = getTransitZoneRgba(est);
       data[idx] = r;
       data[idx + 1] = g;
       data[idx + 2] = bl;
-      data[idx + 3] = Math.round(a * zoomFade * (overCap ? 0.35 : 1));
+      data[idx + 3] = Math.round(a * zoomFade * (overCap ? 0.3 : 1));
     }
   }
 
-  // Draw crisp subtle contour edges where band index changes
+  // Crisp subtle contour lines between travel-time bands
   for (let gy = 1; gy < gh - 1; gy++) {
     for (let gx = 1; gx < gw - 1; gx++) {
       const cur = gridBand[gy * gw + gx];
@@ -183,10 +174,10 @@ function drawTransitZonesCanvas(
         cur !== gridBand[(gy + 1) * gw + gx]
       ) {
         const idx = (gy * gw + gx) * 4;
-        data[idx] = Math.max(0, data[idx] - 32);
-        data[idx + 1] = Math.max(0, data[idx + 1] - 32);
-        data[idx + 2] = Math.max(0, data[idx + 2] - 32);
-        data[idx + 3] = Math.min(185, Math.round(data[idx + 3] + 50 * zoomFade));
+        data[idx] = Math.max(0, data[idx] - 36);
+        data[idx + 1] = Math.max(0, data[idx + 1] - 36);
+        data[idx + 2] = Math.max(0, data[idx + 2] - 36);
+        data[idx + 3] = Math.min(200, Math.round(data[idx + 3] + 55 * zoomFade));
       }
     }
   }
@@ -209,31 +200,26 @@ export function SwisstopoMap({
   trails,
   selectedTrailId,
   hoveredPoint,
-  baseLayer,
   showZones,
-  showWildlife,
   showSlope,
   maxTravelMin,
   onSelectHub,
   onSelectTrail,
-  onChangeBaseLayer,
   onToggleZones,
-  onToggleWildlife,
   onToggleSlope,
   resetSignal,
 }: SwisstopoMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const baseTileRef = useRef<L.TileLayer | null>(null);
-  const wildlifeTileRef = useRef<L.TileLayer | null>(null);
   const slopeTileRef = useRef<L.TileLayer | null>(null);
   const zoneCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const trailsLayerRef = useRef<L.LayerGroup | null>(null);
   const originMarkerRef = useRef<L.CircleMarker | null>(null);
   const hoverDotRef = useRef<L.CircleMarker | null>(null);
+  const drawnCenterRef = useRef<L.LatLng | null>(null);
+  const drawnCenterPtRef = useRef<L.Point | null>(null);
 
-  // Store latest zone props in ref so map move events always draw fresh data
   const zoneDataRef = useRef({
     showZones,
     anchorTimes,
@@ -273,9 +259,13 @@ export function SwisstopoMap({
       }
     });
     drawTransitZonesCanvas(canvas, map, samples, zd.maxTravelMin);
+    canvas.style.transform = '';
+    canvas.style.opacity = '1';
+    const center = map.getCenter();
+    drawnCenterRef.current = center;
+    drawnCenterPtRef.current = map.latLngToContainerPoint(center);
   };
 
-  // Initialize Leaflet map once
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
@@ -294,16 +284,31 @@ export function SwisstopoMap({
 
     L.control.zoom({position: 'topright'}).addTo(map);
 
-    const tile = L.tileLayer(SWISSTOPO_GREY, {
+    L.tileLayer(SWISSTOPO_GREY, {
       attribution:
         '&copy; <a href="https://www.swisstopo.ch" target="_blank" rel="noopener noreferrer">swisstopo</a> · &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OSM</a> · transport.opendata.ch · Open-Meteo',
       maxZoom: 18,
     }).addTo(map);
 
-    baseTileRef.current = tile;
     trailsLayerRef.current = L.layerGroup().addTo(map);
     markersLayerRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
+
+    map.on('move', () => {
+      const canvas = zoneCanvasRef.current;
+      const anchor = drawnCenterRef.current;
+      const originPt = drawnCenterPtRef.current;
+      if (!canvas || !anchor || !originPt) return;
+      const nowPt = map.latLngToContainerPoint(anchor);
+      const dx = Math.round(nowPt.x - originPt.x);
+      const dy = Math.round(nowPt.y - originPt.y);
+      canvas.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+    });
+
+    map.on('zoomstart', () => {
+      const canvas = zoneCanvasRef.current;
+      if (canvas) canvas.style.opacity = '0';
+    });
 
     map.on('moveend zoomend resize', () => {
       redrawZones();
@@ -315,35 +320,20 @@ export function SwisstopoMap({
     };
   }, []);
 
-  // Reset view when requested (e.g., clicking logo or Map nav)
   useEffect(() => {
     if (resetSignal > 0 && mapRef.current) {
       mapRef.current.flyTo([46.8182, 8.2275], 8, {duration: 0.55});
     }
   }, [resetSignal]);
 
-  // Swap Swisstopo grey/color base layer
+  // Reflow Leaflet cleanly when selection drawer opens/closes
   useEffect(() => {
-    if (!baseTileRef.current) return;
-    baseTileRef.current.setUrl(baseLayer === 'grey' ? SWISSTOPO_GREY : SWISSTOPO_COLOR);
-  }, [baseLayer]);
-
-  // Toggle optional Swisstopo overlays
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    if (showWildlife) {
-      if (!wildlifeTileRef.current) {
-        wildlifeTileRef.current = L.tileLayer(SWISSTOPO_WILDLIFE, {
-          opacity: 0.55,
-          maxZoom: 18,
-        }).addTo(map);
-      }
-    } else if (wildlifeTileRef.current) {
-      map.removeLayer(wildlifeTileRef.current);
-      wildlifeTileRef.current = null;
-    }
-  }, [showWildlife]);
+    const id = window.setTimeout(() => {
+      mapRef.current?.invalidateSize();
+      redrawZones();
+    }, 60);
+    return () => window.clearTimeout(id);
+  }, [selectedHubId]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -361,7 +351,6 @@ export function SwisstopoMap({
     }
   }, [showSlope]);
 
-  // Redraw Chronotrains-style transit zones when data or toggle changes
   useEffect(() => {
     redrawZones();
   }, [showZones, anchorTimes, transitMap, origin, maxTravelMin]);
@@ -375,7 +364,7 @@ export function SwisstopoMap({
     }
     const marker = L.circleMarker([origin.lat, origin.lng], {
       radius: 7,
-      fillColor: '#0B5CAD',
+      fillColor: '#0F172A',
       fillOpacity: 1,
       color: '#FFFFFF',
       weight: 2.5,
@@ -389,7 +378,7 @@ export function SwisstopoMap({
     originMarkerRef.current = marker;
   }, [origin]);
 
-  // Render ski area hub markers with unambiguous transit duration labels
+  // Render colorblind-safe transit duration markers
   useEffect(() => {
     const group = markersLayerRef.current;
     if (!group) return;
@@ -405,7 +394,13 @@ export function SwisstopoMap({
       const status: DerivedStatus = inferAreaStatus(snow, selected ? trails : undefined);
       const dur = tr?.bestDurationMin ?? null;
       const bgColor =
-        dur !== null ? getTransitColor(dur) : status === 'likely_closed_no_snow' ? '#92400E' : '#475569';
+        dur !== null
+          ? getTransitColor(dur)
+          : status === 'likely_closed_no_snow'
+            ? '#B45309'
+            : '#475569';
+      const textColor =
+        dur !== null ? getTransitTextColor(dur) : '#FFFFFF';
       const label =
         dur !== null
           ? formatDuration(dur)
@@ -413,12 +408,13 @@ export function SwisstopoMap({
             ? '···'
             : `${hub.canton}`;
 
-      const hasLift = hub.accessType === 'lift_required' || hub.accessType === 'optional_lift';
+      const hasLift =
+        hub.accessType === 'lift_required' || hub.accessType === 'optional_lift';
       const snowClosed = status === 'likely_closed_no_snow';
       const dimmed =
         (dur !== null && dur > maxTravelMin) || (!visible && selected);
 
-      const html = `<button type="button" class="nordic-hub-marker${selected ? ' is-selected' : ''}${dimmed ? ' is-dimmed' : ''}" style="background:${bgColor};color:#ffffff;" aria-label="${hub.name} ${label}">${
+      const html = `<button type="button" class="nordic-hub-marker${selected ? ' is-selected' : ''}${dimmed ? ' is-dimmed' : ''}" style="background:${bgColor};color:${textColor};border-color:${textColor === '#0F172A' ? '#0F172A' : '#FFFFFF'};" aria-label="${hub.name} ${label}">${
         hasLift ? CABLEWAY_SVG : ''
       }<span>${label}</span></button>`;
 
@@ -429,7 +425,10 @@ export function SwisstopoMap({
         iconAnchor: [0, 0],
       });
 
-      const m = L.marker([hub.lat, hub.lng], {icon, zIndexOffset: selected ? 800 : 100});
+      const m = L.marker([hub.lat, hub.lng], {
+        icon,
+        zIndexOffset: selected ? 800 : 100,
+      });
       const tipLines = [
         `<strong>${hub.name}</strong>`,
         `${hub.canton} · ${hub.minAltM}–${hub.maxAltM} m`,
@@ -459,7 +458,7 @@ export function SwisstopoMap({
     onSelectHub,
   ]);
 
-  // Fit map bounds smoothly when a hub is selected
+  // Fit bounds when selecting a hub
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !selectedHubId) return;
@@ -471,11 +470,11 @@ export function SwisstopoMap({
         [south, west],
         [north, east],
       ],
-      {paddingTopLeft: [40, 40], paddingBottomRight: [400, 40], maxZoom: 13, duration: 0.65}
+      {padding: [40, 40], maxZoom: 13, duration: 0.65}
     );
   }, [selectedHubId, hubs]);
 
-  // Render live OpenStreetMap nordic trails with downhill-style colors & status dashes
+  // Render live OpenStreetMap nordic trails
   useEffect(() => {
     const group = trailsLayerRef.current;
     if (!group) return;
@@ -506,7 +505,7 @@ export function SwisstopoMap({
       const line = L.polyline(trail.coords, {
         color: strokeColor,
         weight: isSelected ? 6 : trail.difficulty === 'unknown' ? 2.5 : 3.5,
-        opacity: isSelected ? 1 : status === 'closed' ? 0.55 : 0.88,
+        opacity: isSelected ? 1 : status === 'closed' ? 0.55 : 0.9,
         dashArray: isSelected ? undefined : dashArray,
         lineCap: 'round',
         lineJoin: 'round',
@@ -522,7 +521,7 @@ export function SwisstopoMap({
     });
   }, [selectedHubId, trails, selectedTrailId, snowMap, t, onSelectTrail]);
 
-  // Sync elevation profile hover position dot on map
+  // Sync elevation profile hover position dot
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -533,7 +532,7 @@ export function SwisstopoMap({
     if (!hoveredPoint) return;
     hoverDotRef.current = L.circleMarker([hoveredPoint.lat, hoveredPoint.lng], {
       radius: 6,
-      fillColor: '#0B5CAD',
+      fillColor: '#1E40AF',
       fillOpacity: 1,
       color: '#FFFFFF',
       weight: 2.5,
@@ -542,24 +541,25 @@ export function SwisstopoMap({
   }, [hoveredPoint]);
 
   return (
-    <div className="relative w-full h-full overflow-hidden">
-      <div ref={containerRef} className="w-full h-full z-0" />
+    <div className="flex flex-col w-full h-full overflow-hidden">
+      {/* Unobstructed Active Map Canvas */}
+      <div className="relative flex-1 min-h-0 overflow-hidden">
+        <div ref={containerRef} className="w-full h-full z-0" />
+        <canvas
+          ref={zoneCanvasRef}
+          className="pointer-events-none absolute inset-0 z-[350]"
+        />
+      </div>
 
-      {/* Non-interactive overlay canvas for Chronotrains-style transit reachability zones */}
-      <canvas
-        ref={zoneCanvasRef}
-        className="pointer-events-none absolute inset-0 z-[350]"
-      />
-
-      {/* Compact bottom-left floating map legend & layer controls */}
-      <div className="absolute bottom-4 left-4 z-[450] bg-white/95 backdrop-blur-sm border border-[#CBD5E1] rounded-lg shadow-sm p-3 flex flex-col gap-2.5 max-w-[270px] text-xs">
-        {/* Zones / Pins toggle + Swisstopo Grey / Color toggle */}
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-0.5 p-0.5 bg-[#F1F5F9] rounded-md">
+      {/* Docked Legend Bar BELOW the map (never overlaps pins or trails) */}
+      <div className="shrink-0 bg-white border-t border-[#E2E8F0] px-3 py-2 flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-[11px] text-[#334155]">
+        {/* Left: Zones / Pins toggle + Colorblind-safe transit ramp */}
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-0.5 p-0.5 bg-[#F1F5F9] rounded-md shrink-0">
             <button
               type="button"
               onClick={() => onToggleZones(true)}
-              className={`px-2 py-1 rounded font-medium whitespace-nowrap cursor-pointer transition-colors ${
+              className={`px-2 py-0.5 rounded font-medium whitespace-nowrap cursor-pointer transition-colors ${
                 showZones
                   ? 'bg-white text-[#0F172A] shadow-xs'
                   : 'text-[#475569] hover:text-[#0F172A]'
@@ -570,7 +570,7 @@ export function SwisstopoMap({
             <button
               type="button"
               onClick={() => onToggleZones(false)}
-              className={`px-2 py-1 rounded font-medium whitespace-nowrap cursor-pointer transition-colors ${
+              className={`px-2 py-0.5 rounded font-medium whitespace-nowrap cursor-pointer transition-colors ${
                 !showZones
                   ? 'bg-white text-[#0F172A] shadow-xs'
                   : 'text-[#475569] hover:text-[#0F172A]'
@@ -579,100 +579,72 @@ export function SwisstopoMap({
               {t.pinsLabel}
             </button>
           </div>
-          <div className="flex items-center gap-0.5 p-0.5 bg-[#F1F5F9] rounded-md">
-            <button
-              type="button"
-              onClick={() => onChangeBaseLayer('grey')}
-              className={`px-2 py-1 rounded font-medium whitespace-nowrap cursor-pointer transition-colors ${
-                baseLayer === 'grey'
-                  ? 'bg-white text-[#0F172A] shadow-xs'
-                  : 'text-[#475569] hover:text-[#0F172A]'
-              }`}
-            >
-              {t.greyMap}
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeBaseLayer('color')}
-              className={`px-2 py-1 rounded font-medium whitespace-nowrap cursor-pointer transition-colors ${
-                baseLayer === 'color'
-                  ? 'bg-white text-[#0F172A] shadow-xs'
-                  : 'text-[#475569] hover:text-[#0F172A]'
-              }`}
-            >
-              {t.colorMap}
-            </button>
+
+          <div className="flex flex-wrap items-center gap-2.5 font-mono-tabular">
+            <span className="font-sans font-medium text-[#0F172A] whitespace-nowrap">
+              {t.transitZoneLegend}:
+            </span>
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+              <span className="w-3 h-3 rounded-xs shrink-0" style={{background: '#1E40AF'}} />
+              ≤45 min
+            </span>
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+              <span className="w-3 h-3 rounded-xs shrink-0" style={{background: '#0284C7'}} />
+              46–90
+            </span>
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+              <span
+                className="w-3 h-3 rounded-xs border border-[#0F172A]/25 shrink-0"
+                style={{background: '#EAB308'}}
+              />
+              91–135
+            </span>
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+              <span className="w-3 h-3 rounded-xs shrink-0" style={{background: '#7E22CE'}} />
+              136–180
+            </span>
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+              <span className="w-3 h-3 rounded-xs shrink-0" style={{background: '#64748B'}} />
+              180+
+            </span>
           </div>
         </div>
 
-        {/* Transit time color ramp */}
-        <div className="space-y-1">
-          <div className="flex items-center justify-between text-[11px] text-[#475569]">
-            <span className="font-medium text-[#0F172A]">{t.transitZoneLegend}</span>
-          </div>
-          <div className="grid grid-cols-4 h-2 rounded-sm overflow-hidden">
-            <span style={{background: '#0F766E'}} />
-            <span style={{background: '#15803D'}} />
-            <span style={{background: '#B45309'}} />
-            <span style={{background: '#C2410C'}} />
-          </div>
-          <div className="flex items-center justify-between text-[10px] font-mono-tabular text-[#475569]">
-            <span>≤45 min</span>
-            <span>90</span>
-            <span>135</span>
-            <span>180+</span>
-          </div>
-        </div>
-
-        {/* Trail difficulty & line status legend when zoomed into an area */}
-        {selectedHubId && (
-          <div className="pt-2 border-t border-[#E2E8F0] space-y-1.5 text-[11px]">
-            <div className="flex items-center justify-between gap-2 text-[#334155]">
-              <span className="inline-flex items-center gap-1">
-                <span className="w-3 h-1 rounded-full bg-[#2563EB]" />
+        {/* Right: Trail key (when area open) + Slope > 30° toggle */}
+        <div className="flex flex-wrap items-center gap-3">
+          {selectedHubId && (
+            <div className="flex items-center gap-2.5 text-[#334155]">
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                <span className="w-3 h-1 rounded-full bg-[#1D4ED8]" />
                 {t.difficulties.easy}
               </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="w-3 h-1 rounded-full bg-[#DC2626]" />
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                <span className="w-3 h-1 rounded-full bg-[#D55E00]" />
                 {t.difficulties.medium}
               </span>
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1 whitespace-nowrap">
                 <span className="w-3 h-1 rounded-full bg-[#111827]" />
                 {t.difficulties.hard}
               </span>
-            </div>
-            <div className="flex items-center justify-between gap-2 text-[10px] text-[#475569]">
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1 whitespace-nowrap text-[#475569]">
                 <span className="w-3.5 border-t-2 border-dashed border-[#64748B]" />
                 {t.statuses.no_report}
               </span>
-              <span className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1 whitespace-nowrap text-[#B45309]">
                 <span className="w-3.5 border-t-2 border-dashed border-[#B45309]" />
                 No snow
               </span>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Optional Swisstopo winter context overlays */}
-        <div className="pt-2 border-t border-[#E2E8F0] flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#475569]">
-          <label className="inline-flex items-center gap-1.5 cursor-pointer hover:text-[#0F172A]">
-            <input
-              type="checkbox"
-              checked={showWildlife}
-              onChange={onToggleWildlife}
-              className="rounded border-[#CBD5E1] accent-[#0B5CAD]"
-            />
-            <span className="whitespace-nowrap">{t.wildlifeLayer}</span>
-          </label>
-          <label className="inline-flex items-center gap-1.5 cursor-pointer hover:text-[#0F172A]">
+          <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#475569] hover:text-[#0F172A] whitespace-nowrap">
             <input
               type="checkbox"
               checked={showSlope}
               onChange={onToggleSlope}
-              className="rounded border-[#CBD5E1] accent-[#0B5CAD]"
+              className="rounded border-[#CBD5E1] accent-[#1E40AF]"
             />
-            <span className="whitespace-nowrap">{t.slopeLayer}</span>
+            <span>{t.slopeLayer}</span>
           </label>
         </div>
       </div>

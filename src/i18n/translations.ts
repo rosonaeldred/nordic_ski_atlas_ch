@@ -110,6 +110,8 @@ export interface Translations {
   lessonCheckSite: string;
   lessonDirectoryFallback: string;
   openSchoolLink: string;
+  openKmOnlyLabel: string;
+  openKmEmptyHint: string;
 }
 
 export const TRANSLATIONS: Record<Language, Translations> = {
@@ -243,6 +245,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     lessonCheckSite: 'Check school website for current offerings',
     lessonDirectoryFallback: 'Search nationwide Swiss Ski School directory',
     openSchoolLink: 'Open school',
+    openKmOnlyLabel: 'Open km > 0',
+    openKmEmptyHint:
+      'No areas currently report confirmed open km via OpenStreetMap — most Swiss regions publish open km only on their official trail report links. Reset filters or filter by snow depth / altitude instead.',
   },
   de: {
     sportTerm: 'Langlauf',
@@ -374,6 +379,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     lessonCheckSite: 'Aktuelle Angebote auf der Schul-Website prüfen',
     lessonDirectoryFallback: 'Schweizer Skischul-Verzeichnis durchsuchen',
     openSchoolLink: 'Skischule öffnen',
+    openKmOnlyLabel: 'Offene km > 0',
+    openKmEmptyHint:
+      'Derzeit melden keine Gebiete bestätigte offene km über OpenStreetMap — die meisten Regionen zeigen dies nur im offiziellen Loipenbericht. Filter zurücksetzen oder nach Schneehöhe/Höhe filtern.',
   },
   fr: {
     sportTerm: 'Ski de fond',
@@ -505,6 +513,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     lessonCheckSite: 'Consulter le site de l’école pour les offres',
     lessonDirectoryFallback: 'Rechercher dans l’annuaire École Suisse de Ski',
     openSchoolLink: 'Ouvrir l’école',
+    openKmOnlyLabel: 'km ouverts > 0',
+    openKmEmptyHint:
+      'Aucun domaine ne publie de km ouverts confirmés via OpenStreetMap — consultez le bulletin officiel de chaque région ou filtrez par neige/altitude.',
   },
   it: {
     sportTerm: 'Sci di fondo',
@@ -636,5 +647,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     lessonCheckSite: 'Verifica le offerte sul sito della scuola',
     lessonDirectoryFallback: 'Cerca nella directory Scuola Svizzera di Sci',
     openSchoolLink: 'Apri scuola',
+    openKmOnlyLabel: 'km aperti > 0',
+    openKmEmptyHint:
+      'Nessun centro riporta km aperti confermati via OpenStreetMap — verifica il bollettino ufficiale di ciascuna regione o filtra per neve/altitudine.',
   },
 };

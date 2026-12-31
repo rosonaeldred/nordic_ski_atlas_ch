@@ -8,7 +8,7 @@ interface DataGuideViewProps {
 const SOURCES = [
   {
     name: 'Swisstopo WMTS & Elevation API',
-    role: 'National topographic maps (grey & color), wildlife quiet zones, slope > 30° overlay, and DEM elevation profiles.',
+    role: 'Monochrome national topographic map (so trail and transit colors stand out), slope > 30° overlay, and DEM elevation profiles.',
     status: 'Live federal open data',
     url: 'https://www.swisstopo.ch',
   },

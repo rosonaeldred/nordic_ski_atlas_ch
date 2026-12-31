@@ -151,6 +151,7 @@ export interface FilterState {
   styles: TrailStyle[];
   litOnly: boolean;
   favoritesOnly: boolean;
+  openKmOnly: boolean;
   lessonFilters: ('private' | 'group' | 'camps')[];
   searchText: string;
 }

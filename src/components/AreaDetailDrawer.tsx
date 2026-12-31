@@ -51,8 +51,8 @@ interface AreaDetailDrawerProps {
 }
 
 const DIFF_COLOR: Record<TrailSegment['difficulty'], string> = {
-  easy: '#2563EB',
-  medium: '#DC2626',
+  easy: '#1D4ED8',
+  medium: '#D55E00',
   hard: '#111827',
   unknown: '#94A3B8',
 };
