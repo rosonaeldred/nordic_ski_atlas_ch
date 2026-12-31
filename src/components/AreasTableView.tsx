@@ -388,17 +388,21 @@ export function AreasTableView({
                         </span>
                       </td>
                       <td className="px-3 py-2.5 text-xs whitespace-nowrap">
-                        <span
-                          className={
-                            status === 'likely_closed_no_snow'
-                              ? 'text-[#B45309] font-medium'
-                              : status === 'open'
-                                ? 'text-[#15803D] font-medium'
-                                : 'text-[#64748B]'
-                          }
-                        >
-                          {t.statuses[status]}
-                        </span>
+                        {status === 'no_report' ? (
+                          <span className="text-[#94A3B8]">—</span>
+                        ) : (
+                          <span
+                            className={
+                              status === 'likely_closed_no_snow'
+                                ? 'text-[#B45309] font-medium'
+                                : status === 'open'
+                                  ? 'text-[#1E40AF] font-medium'
+                                  : 'text-[#475569]'
+                            }
+                          >
+                            {t.statuses[status]}
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-2.5 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-3 text-xs">
