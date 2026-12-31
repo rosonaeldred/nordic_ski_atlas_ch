@@ -1,0 +1,6 @@
+{
+  "name": "NordicAtlas CH",
+  "description": "Interactive Swiss cross-country skiing (Langlauf, Ski de fond, Sci di fondo) map on Swisstopo with live ÖPNV travel times, Chronotrains-style transit zones, OpenStreetMap trails, elevation profiles, snow inference, webcams, and lift access notes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
