@@ -126,7 +126,12 @@ export interface TrailSegment {
   lit: boolean;
   lengthKm: number;
   coords: [number, number][]; // [lat, lng]
+  extraCoords?: [number, number][][];
   osmStatus: 'open' | 'closed' | 'unknown';
+  source?: 'osm' | 'club_feed';
+  sourceLabel?: string;
+  conditionNote?: string;
+  updatedAt?: string;
   elevationGainM?: number;
   elevationLossM?: number;
   minEleM?: number;

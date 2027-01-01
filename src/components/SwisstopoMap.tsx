@@ -62,6 +62,19 @@ const DIFF_COLORS: Record<TrailSegment['difficulty'], string> = {
 
 const CABLEWAY_SVG = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M2 8l20-4"/><path d="M12 6v5"/><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M6 15h12"/></svg>`;
 
+function isValidLatLng(lat: unknown, lng: unknown): lat is number {
+  return (
+    typeof lat === 'number' &&
+    typeof lng === 'number' &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180
+  );
+}
+
 /**
  * Custom HTML5 Canvas overlay drawing Chronotrains-style organic isochrone contours
  * clipped strictly to the Swiss border polygon using real resolved ÖPNV station durations
@@ -74,7 +87,17 @@ function drawTransitZonesCanvas(
   maxTravelMin: number
 ) {
   const size = map.getSize();
+  if (
+    !size ||
+    !Number.isFinite(size.x) ||
+    !Number.isFinite(size.y) ||
+    size.x <= 0 ||
+    size.y <= 0
+  ) {
+    return;
+  }
   const zoom = map.getZoom();
+  if (!Number.isFinite(zoom)) return;
   canvas.width = size.x;
   canvas.height = size.y;
 
@@ -86,6 +109,11 @@ function drawTransitZonesCanvas(
   if (samples.length < 3 || zoom >= 12) return;
   const zoomFade = zoom <= 9 ? 1 : Math.max(0.18, 1 - (zoom - 9) * 0.28);
 
+  const step = 4;
+  const gw = Math.ceil(size.x / step);
+  const gh = Math.ceil(size.y / step);
+  if (gw <= 0 || gh <= 0) return;
+
   ctx.save();
   ctx.beginPath();
   SWITZERLAND_BORDER.forEach(([lat, lng], i) => {
@@ -96,14 +124,13 @@ function drawTransitZonesCanvas(
   ctx.closePath();
   ctx.clip();
 
-  const step = 4;
-  const gw = Math.ceil(size.x / step);
-  const gh = Math.ceil(size.y / step);
-
-  const samplePts = samples.map((s) => {
-    const pt = map.latLngToContainerPoint([s.lat, s.lng]);
-    return {x: pt.x, y: pt.y, min: s.minutes};
-  });
+  const samplePts = samples
+    .filter((s) => isValidLatLng(s.lat, s.lng) && Number.isFinite(s.minutes))
+    .map((s) => {
+      const pt = map.latLngToContainerPoint([s.lat, s.lng]);
+      return {x: pt.x, y: pt.y, min: s.minutes};
+    })
+    .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
 
   const off = document.createElement('canvas');
   off.width = gw;
@@ -241,6 +268,8 @@ export function SwisstopoMap({
     const map = mapRef.current;
     const canvas = zoneCanvasRef.current;
     if (!map || !canvas) return;
+    const size = map.getSize();
+    if (size.x <= 0 || size.y <= 0) return;
     const zd = zoneDataRef.current;
     if (!zd.showZones) {
       const ctx = canvas.getContext('2d');
@@ -262,8 +291,13 @@ export function SwisstopoMap({
     canvas.style.transform = '';
     canvas.style.opacity = '1';
     const center = map.getCenter();
-    drawnCenterRef.current = center;
-    drawnCenterPtRef.current = map.latLngToContainerPoint(center);
+    if (isValidLatLng(center.lat, center.lng)) {
+      const pt = map.latLngToContainerPoint(center);
+      if (Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+        drawnCenterRef.current = center;
+        drawnCenterPtRef.current = pt;
+      }
+    }
   };
 
   useEffect(() => {
@@ -298,8 +332,9 @@ export function SwisstopoMap({
       const canvas = zoneCanvasRef.current;
       const anchor = drawnCenterRef.current;
       const originPt = drawnCenterPtRef.current;
-      if (!canvas || !anchor || !originPt) return;
+      if (!canvas || !anchor || !originPt || !isValidLatLng(anchor.lat, anchor.lng)) return;
       const nowPt = map.latLngToContainerPoint(anchor);
+      if (!Number.isFinite(nowPt.x) || !Number.isFinite(nowPt.y)) return;
       const dx = Math.round(nowPt.x - originPt.x);
       const dy = Math.round(nowPt.y - originPt.y);
       canvas.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
@@ -314,22 +349,46 @@ export function SwisstopoMap({
       redrawZones();
     });
 
+    const el = containerRef.current;
+    const ro =
+      typeof ResizeObserver !== 'undefined' && el
+        ? new ResizeObserver(() => {
+            if (el.clientWidth <= 0 || el.clientHeight <= 0) {
+              map.stop();
+              return;
+            }
+            map.invalidateSize({animate: false});
+          })
+        : null;
+    if (ro && el) ro.observe(el);
+
     return () => {
+      ro?.disconnect();
+      map.stop();
       map.remove();
       mapRef.current = null;
     };
   }, []);
 
   useEffect(() => {
-    if (resetSignal > 0 && mapRef.current) {
-      mapRef.current.flyTo([46.8182, 8.2275], 8, {duration: 0.55});
+    const map = mapRef.current;
+    if (resetSignal > 0 && map) {
+      map.invalidateSize({animate: false});
+      const size = map.getSize();
+      if (size.x > 0 && size.y > 0) {
+        map.stop();
+        map.setView([46.8182, 8.2275], 8, {animate: true});
+      }
     }
   }, [resetSignal]);
 
   // Reflow Leaflet cleanly when selection drawer opens/closes
   useEffect(() => {
     const id = window.setTimeout(() => {
-      mapRef.current?.invalidateSize();
+      const map = mapRef.current;
+      const el = containerRef.current;
+      if (!map || !el || el.clientWidth <= 0 || el.clientHeight <= 0) return;
+      map.invalidateSize({animate: false});
       redrawZones();
     }, 60);
     return () => window.clearTimeout(id);
@@ -361,7 +420,9 @@ export function SwisstopoMap({
     if (!map) return;
     if (originMarkerRef.current) {
       map.removeLayer(originMarkerRef.current);
+      originMarkerRef.current = null;
     }
+    if (!isValidLatLng(origin.lat, origin.lng)) return;
     const marker = L.circleMarker([origin.lat, origin.lng], {
       radius: 7,
       fillColor: '#0F172A',
@@ -387,7 +448,7 @@ export function SwisstopoMap({
     hubs.forEach((hub) => {
       const visible = visibleHubIds.has(hub.id);
       const selected = hub.id === selectedHubId;
-      if (!visible && !selected) return;
+      if ((!visible && !selected) || !isValidLatLng(hub.lat, hub.lng)) return;
 
       const tr = transitMap[hub.id];
       const snow = snowMap[hub.id];
@@ -458,20 +519,67 @@ export function SwisstopoMap({
     onSelectHub,
   ]);
 
-  // Fit bounds when selecting a hub
+  // Fit bounds safely when selecting a hub (waits for non-zero container size and avoids NaN flyTo)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !selectedHubId) return;
     const hub = hubs.find((h) => h.id === selectedHubId);
     if (!hub) return;
     const [south, west, north, east] = hub.bbox;
-    map.flyToBounds(
-      [
-        [south, west],
-        [north, east],
-      ],
-      {padding: [40, 40], maxZoom: 13, duration: 0.65}
-    );
+    if (
+      !isValidLatLng(south, west) ||
+      !isValidLatLng(north, east) ||
+      south >= north ||
+      west >= east
+    ) {
+      return;
+    }
+
+    let rafId = 0;
+    let attempts = 0;
+
+    const tryFit = () => {
+      const m = mapRef.current;
+      const el = containerRef.current;
+      if (!m || !el) return;
+      if (el.clientWidth > 0 && el.clientHeight > 0) {
+        m.invalidateSize({animate: false});
+        const size = m.getSize();
+        if (size.x > 20 && size.y > 20) {
+          const padX = Math.min(40, Math.floor(size.x * 0.15));
+          const padY = Math.min(40, Math.floor(size.y * 0.15));
+          m.stop();
+          m.fitBounds(
+            [
+              [south, west],
+              [north, east],
+            ],
+            {
+              padding: [padY, padX],
+              maxZoom: 13,
+              animate: size.x >= 160 && size.y >= 160,
+            }
+          );
+          return;
+        }
+      }
+      attempts += 1;
+      if (attempts < 10) {
+        rafId = window.requestAnimationFrame(tryFit);
+      } else if (
+        el.clientWidth > 0 &&
+        el.clientHeight > 0 &&
+        isValidLatLng(hub.lat, hub.lng)
+      ) {
+        m.stop();
+        m.setView([hub.lat, hub.lng], 12, {animate: false});
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tryFit);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, [selectedHubId, hubs]);
 
   // Render live OpenStreetMap nordic trails
@@ -483,7 +591,19 @@ export function SwisstopoMap({
     if (!selectedHubId || trails.length === 0) return;
     const snow = snowMap[selectedHubId];
 
-    trails.forEach((trail) => {
+    const sortedTrails = [...trails].sort((a, b) => {
+      const aSel = a.id === selectedTrailId ? 1 : 0;
+      const bSel = b.id === selectedTrailId ? 1 : 0;
+      if (aSel !== bSel) return aSel - bSel;
+      return b.lengthKm - a.lengthKm;
+    });
+
+    sortedTrails.forEach((trail) => {
+      const primary = trail.coords.filter(([lat, lng]) => isValidLatLng(lat, lng));
+      if (primary.length < 2) return;
+      const extras = (trail.extraCoords ?? [])
+        .map((c) => c.filter(([lat, lng]) => isValidLatLng(lat, lng)))
+        .filter((c) => c.length >= 2);
       const isSelected = trail.id === selectedTrailId;
       const status = computeTrailStatus(trail, snow);
       const baseColor = DIFF_COLORS[trail.difficulty];
@@ -502,7 +622,9 @@ export function SwisstopoMap({
               ? '7 5'
               : '10 6';
 
-      const line = L.polyline(trail.coords, {
+      const latLngs = extras.length > 0 ? [primary, ...extras] : primary;
+
+      const line = L.polyline(latLngs, {
         color: strokeColor,
         weight: isSelected ? 6 : trail.difficulty === 'unknown' ? 2.5 : 3.5,
         opacity: isSelected ? 1 : status === 'closed' ? 0.55 : 0.9,
@@ -518,6 +640,7 @@ export function SwisstopoMap({
       );
       line.on('click', () => onSelectTrail(trail.id));
       line.addTo(group);
+      if (isSelected) line.bringToFront();
     });
   }, [selectedHubId, trails, selectedTrailId, snowMap, t, onSelectTrail]);
 
@@ -529,7 +652,7 @@ export function SwisstopoMap({
       map.removeLayer(hoverDotRef.current);
       hoverDotRef.current = null;
     }
-    if (!hoveredPoint) return;
+    if (!hoveredPoint || !isValidLatLng(hoveredPoint.lat, hoveredPoint.lng)) return;
     hoverDotRef.current = L.circleMarker([hoveredPoint.lat, hoveredPoint.lng], {
       radius: 6,
       fillColor: '#1E40AF',
@@ -632,7 +755,7 @@ export function SwisstopoMap({
               </span>
               <span className="inline-flex items-center gap-1 whitespace-nowrap text-[#B45309]">
                 <span className="w-3.5 border-t-2 border-dashed border-[#B45309]" />
-                No snow
+                {t.noSnowShort}
               </span>
             </div>
           )}

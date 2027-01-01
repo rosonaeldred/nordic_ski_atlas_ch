@@ -343,6 +343,10 @@ export default function App() {
       setHoveredPoint(null);
       setElevation(null);
       setElevationError(null);
+      if (tr.coords.length < 2) {
+        setElevationError('unavailable');
+        return;
+      }
       setElevationLoading(true);
 
       try {
@@ -532,7 +536,7 @@ export default function App() {
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col bg-[#F8FAFC] text-[#0F172A]">
       {/* Strict 3-zone Top Bar Contract */}
-      <header className="h-12 px-4 lg:px-5 bg-white border-b border-[#E2E8F0] flex items-center justify-between gap-6 shrink-0 z-[500]">
+      <header className="h-12 px-3 sm:px-4 lg:px-5 bg-white border-b border-[#E2E8F0] flex items-center justify-between gap-2 sm:gap-6 shrink-0 z-[500]">
         {/* Zone 1: Single-line brand wordmark */}
         <button
           type="button"
@@ -542,13 +546,13 @@ export default function App() {
             setTrails([]);
             setResetSignal((n) => n + 1);
           }}
-          className="font-display text-base font-bold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 cursor-pointer"
+          className="font-display text-sm sm:text-base font-bold tracking-tight text-[#0F172A] whitespace-nowrap shrink-0 cursor-pointer"
         >
           NordicAtlas CH
         </button>
 
         {/* Zone 2: Concise single-line nav links */}
-        <nav className="flex items-center gap-5 sm:gap-7 text-xs sm:text-sm font-medium h-full">
+        <nav className="flex items-center gap-3 sm:gap-7 text-xs sm:text-sm font-medium h-full">
           {(
             [
               ['map', t.navMap],
@@ -562,7 +566,7 @@ export default function App() {
               onClick={() => setView(id)}
               className={`h-full border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 view === id
-                  ? 'border-[#0B5CAD] text-[#0B5CAD]'
+                  ? 'border-[#1E40AF] text-[#1E40AF]'
                   : 'border-transparent text-[#475569] hover:text-[#0F172A]'
               }`}
             >
@@ -571,26 +575,50 @@ export default function App() {
           ))}
         </nav>
 
-        {/* Zone 3: Compact EN | DE | FR | IT selector */}
-        <div
-          className="flex items-center gap-0.5 p-0.5 bg-[#F1F5F9] rounded-md shrink-0"
-          role="group"
-          aria-label="Language"
-        >
-          {LANGUAGES.map((code) => (
-            <button
-              key={code}
-              type="button"
-              onClick={() => setLang(code)}
-              className={`px-1.5 sm:px-2 py-1 text-[11px] font-semibold uppercase rounded transition-colors cursor-pointer whitespace-nowrap ${
-                lang === code
-                  ? 'bg-white text-[#0F172A] shadow-xs'
-                  : 'text-[#64748B] hover:text-[#0F172A]'
-              }`}
+        {/* Zone 3: Compact EN | DE | FR | IT selector + GitHub repo icon */}
+        <div className="flex items-center gap-2 shrink-0">
+          <div
+            className="flex items-center gap-0.5 p-0.5 bg-[#F1F5F9] rounded-md shrink-0"
+            role="group"
+            aria-label={t.languageLabel}
+          >
+            {LANGUAGES.map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => setLang(code)}
+                className={`px-1.5 sm:px-2 py-1 text-[11px] font-semibold uppercase rounded transition-colors cursor-pointer whitespace-nowrap ${
+                  lang === code
+                    ? 'bg-white text-[#0F172A] shadow-xs'
+                    : 'text-[#64748B] hover:text-[#0F172A]'
+                }`}
+              >
+                {code}
+              </button>
+            ))}
+          </div>
+
+          <a
+            href="https://github.com/rosonaeldred/nordic_ski_atlas_ch"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t.githubAriaLabel}
+            title={t.githubTitle}
+            className="p-1.5 rounded-md text-[#334155] hover:text-[#0F172A] hover:bg-[#F1F5F9] transition-colors shrink-0"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              className="w-4 h-4 sm:w-[18px] sm:h-[18px]"
+              aria-hidden="true"
             >
-              {code}
-            </button>
-          ))}
+              <path
+                fillRule="evenodd"
+                clipRule="evenodd"
+                d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
+              />
+            </svg>
+          </a>
         </div>
       </header>
 
@@ -620,13 +648,14 @@ export default function App() {
                     : 'text-[#475569]'
                 }`}
               >
-                {t.skiAreasHeading(rankedAreas.length)}
+                {t.mapFiltersTab(rankedAreas.length)}
               </button>
             </div>
             {mobilePanel === 'map' && (
               <div className="px-3 py-2 space-y-2">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <OriginSearchInput
+                    t={t}
                     valueName={origin.name}
                     lat={origin.lat}
                     lng={origin.lng}
@@ -638,6 +667,7 @@ export default function App() {
                     onSelectArea={handleSelectHub}
                   />
                   <AreaSearchInput
+                    t={t}
                     value={filters.searchText}
                     onChange={(value) => handleUpdateFilters({searchText: value})}
                     hubs={SKI_AREA_HUBS}
@@ -668,7 +698,7 @@ export default function App() {
                     }}
                   />
                   <span className="text-[11px] font-mono-tabular font-semibold text-[#0F172A] whitespace-nowrap w-[44px] text-right">
-                    {filters.maxTravelMin >= 240 ? '4h+' : formatDuration(filters.maxTravelMin)}
+                    {filters.maxTravelMin >= 240 ? t.maxTransitAllShort : formatDuration(filters.maxTravelMin)}
                   </span>
                 </div>
               </div>
@@ -678,8 +708,8 @@ export default function App() {
           {/* Left Filter & Ski Areas Rail */}
           <div
             className={`${
-              mobilePanel === 'list' ? 'flex flex-1' : 'hidden'
-            } lg:flex lg:flex-none h-full overflow-hidden`}
+              mobilePanel === 'list' ? 'flex flex-1 min-h-0' : 'hidden'
+            } lg:flex lg:flex-none lg:h-full overflow-hidden`}
           >
             <FilterSidebar
               t={t}

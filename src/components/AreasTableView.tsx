@@ -105,6 +105,7 @@ export function AreasTableView({
           <div className="flex flex-wrap items-end gap-3 w-full md:w-auto">
             <div className="w-full sm:w-64">
               <OriginSearchInput
+                t={t}
                 valueName={origin.name}
                 lat={origin.lat}
                 lng={origin.lng}
@@ -118,6 +119,7 @@ export function AreasTableView({
             </div>
             <div className="w-full sm:w-56">
               <AreaSearchInput
+                t={t}
                 value={filters.searchText}
                 onChange={(value) => onUpdateFilters({searchText: value})}
                 hubs={SKI_AREA_HUBS}
@@ -161,8 +163,8 @@ export function AreasTableView({
             }`}
           >
             {filters.statuses.includes('likely_closed_no_snow')
-              ? 'Hide no-snow'
-              : 'No-snow hidden'}
+              ? t.hideNoSnow
+              : t.noSnowHidden}
           </button>
 
           <select
@@ -171,12 +173,12 @@ export function AreasTableView({
             aria-label={t.maxTransitLabel}
             className="px-2 py-1.5 bg-[#F8FAFC] border border-[#CBD5E1] rounded-md text-[#0F172A] font-mono-tabular cursor-pointer"
           >
-            <option value={240}>ÖPNV: All</option>
-            <option value={60}>ÖPNV ≤ 60 min</option>
-            <option value={90}>ÖPNV ≤ 90 min</option>
-            <option value={120}>ÖPNV ≤ 2h</option>
-            <option value={150}>ÖPNV ≤ 2h 30</option>
-            <option value={180}>ÖPNV ≤ 3h</option>
+            <option value={240}>{t.opnvAllOption}</option>
+            <option value={60}>{t.opnvShort} ≤ 60 min</option>
+            <option value={90}>{t.opnvShort} ≤ 90 min</option>
+            <option value={120}>{t.opnvShort} ≤ 2h</option>
+            <option value={150}>{t.opnvShort} ≤ 2h 30</option>
+            <option value={180}>{t.opnvShort} ≤ 3h</option>
           </select>
 
           <select
@@ -185,7 +187,7 @@ export function AreasTableView({
             aria-label={t.minAltitudeLabel}
             className="px-2 py-1.5 bg-[#F8FAFC] border border-[#CBD5E1] rounded-md text-[#0F172A] font-mono-tabular cursor-pointer"
           >
-            <option value={400}>Altitude: All</option>
+            <option value={400}>{t.altitudeAllOption}</option>
             <option value={1000}>≥ 1,000 m</option>
             <option value={1200}>≥ 1,200 m</option>
             <option value={1500}>≥ 1,500 m</option>
@@ -198,11 +200,11 @@ export function AreasTableView({
             aria-label={t.minSnowLabel}
             className="px-2 py-1.5 bg-[#F8FAFC] border border-[#CBD5E1] rounded-md text-[#0F172A] font-mono-tabular cursor-pointer"
           >
-            <option value={0}>Snow: All</option>
-            <option value={5}>Snow ≥ 5 cm</option>
-            <option value={15}>Snow ≥ 15 cm</option>
-            <option value={30}>Snow ≥ 30 cm</option>
-            <option value={50}>Snow ≥ 50 cm</option>
+            <option value={0}>{t.snowAllOption}</option>
+            <option value={5}>{t.snowAtLeastOption(5)}</option>
+            <option value={15}>{t.snowAtLeastOption(15)}</option>
+            <option value={30}>{t.snowAtLeastOption(30)}</option>
+            <option value={50}>{t.snowAtLeastOption(50)}</option>
           </select>
 
           <select
@@ -215,7 +217,7 @@ export function AreasTableView({
             aria-label={t.accessLabel}
             className="px-2 py-1.5 bg-[#F8FAFC] border border-[#CBD5E1] rounded-md text-[#0F172A] cursor-pointer"
           >
-            <option value="">Access: All</option>
+            <option value="">{t.accessAllOption}</option>
             <option value="direct_transit">{t.accessTypes.direct_transit}</option>
             <option value="lift_required">{t.accessTypes.lift_required}</option>
             <option value="optional_lift">{t.accessTypes.optional_lift}</option>
@@ -256,7 +258,7 @@ export function AreasTableView({
           <table className="w-full text-sm border-collapse min-w-[940px]">
             <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-xs">
               <tr>
-                <th className="w-10 px-3 py-3" aria-label="Favorite" />
+                <th className="w-10 px-3 py-3" aria-label={t.favoriteHeaderLabel} />
                 <th className="text-left px-3 py-3 font-semibold text-[#334155]">
                   {t.colArea}
                 </th>
@@ -273,7 +275,7 @@ export function AreasTableView({
                   {thBtn('totalKm', t.sortTotalKm)}
                 </th>
                 <th className="text-right px-3 py-3">
-                  {thBtn('snowDepth', `${t.sortSnowDepth} (est.)`)}
+                  {thBtn('snowDepth', t.snowDepthHeader)}
                 </th>
                 <th className="text-right px-3 py-3">
                   {thBtn('altitude', t.sortAltitude)}
@@ -318,7 +320,7 @@ export function AreasTableView({
                         <button
                           type="button"
                           onClick={() => onToggleFavorite(hub.id)}
-                          aria-label={isFav ? 'Remove favorite' : 'Add favorite'}
+                          aria-label={isFav ? t.removeFavoriteLabel : t.addFavoriteLabel}
                           className="text-[#CBD5E1] hover:text-[#D97706] cursor-pointer"
                         >
                           <Star
@@ -414,7 +416,7 @@ export function AreasTableView({
                             title={t.liveWebcam}
                           >
                             <Camera className="w-3.5 h-3.5" />
-                            Webcam
+                            {t.webcamShort}
                           </a>
                           <a
                             href={hub.reportUrl}
@@ -422,7 +424,7 @@ export function AreasTableView({
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-[#1E40AF] hover:underline"
                           >
-                            Report
+                            {t.reportShort}
                             <ExternalLink className="w-3 h-3" />
                           </a>
                         </div>

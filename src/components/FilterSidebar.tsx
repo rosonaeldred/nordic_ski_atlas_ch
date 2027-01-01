@@ -109,6 +109,7 @@ export function FilterSidebar({
   onRetryTransit,
 }: FilterSidebarProps) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const toggleInArray = <T,>(arr: T[], item: T): T[] =>
     arr.includes(item) ? arr.filter((x) => x !== item) : [...arr, item];
@@ -131,11 +132,48 @@ export function FilterSidebar({
     filters.accessTypes.length === 1 ? filters.accessTypes[0] : 'all';
 
   return (
-    <aside className="w-full lg:w-[350px] lg:shrink-0 h-full bg-white border-r border-[#E2E8F0] flex flex-col overflow-hidden">
+    <aside className="w-full lg:w-[350px] lg:shrink-0 h-full bg-white border-r border-[#E2E8F0] flex flex-col overflow-y-auto lg:overflow-hidden thin-scroll">
+      {/* Compact Filters toggle on narrow viewports so the ski areas list is immediately visible */}
+      <div className="lg:hidden px-4 py-2 border-b border-[#E2E8F0] bg-[#F8FAFC] flex items-center justify-between gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={() => setMobileFiltersOpen((v) => !v)}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0B5CAD] cursor-pointer"
+        >
+          <span>{t.filtersTitle}</span>
+          {hasActiveFilters && (
+            <span className="w-1.5 h-1.5 rounded-full bg-[#0B5CAD]" />
+          )}
+          {mobileFiltersOpen ? (
+            <ChevronUp className="w-3.5 h-3.5" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5" />
+          )}
+        </button>
+        <div className="flex items-center gap-3 text-[11px] text-[#64748B]">
+          <span className="truncate max-w-[160px]">{origin.name}</span>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={onResetFilters}
+              className="inline-flex items-center gap-1 text-[#0B5CAD] hover:underline cursor-pointer shrink-0"
+            >
+              <RotateCcw className="w-3 h-3" />
+              {t.clearFilters}
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Top Origin & Core Sliders */}
-      <div className="p-4 border-b border-[#E2E8F0] space-y-3 shrink-0">
+      <div
+        className={`${
+          mobileFiltersOpen ? 'block' : 'hidden'
+        } lg:block p-4 border-b border-[#E2E8F0] space-y-3 lg:shrink-0 lg:max-h-[58vh] lg:overflow-y-auto thin-scroll`}
+      >
         {/* Origin station autocomplete (also surfaces matching ski areas if typed here) */}
         <OriginSearchInput
+          t={t}
           valueName={origin.name}
           lat={origin.lat}
           lng={origin.lng}
@@ -175,7 +213,7 @@ export function FilterSidebar({
           <div className="flex items-center justify-between text-[11px] mb-1">
             <span className="font-medium text-[#334155]">{t.maxTransitLabel}</span>
             <span className="font-mono-tabular font-semibold text-[#0F172A]">
-              {filters.maxTravelMin >= 240 ? '4h+ (All)' : formatDuration(filters.maxTravelMin)}
+              {filters.maxTravelMin >= 240 ? t.maxTransitAll : formatDuration(filters.maxTravelMin)}
             </span>
           </div>
           <input
@@ -198,7 +236,7 @@ export function FilterSidebar({
           <div className="flex items-center justify-between text-[11px] mb-1">
             <span className="font-medium text-[#334155]">{t.minAltitudeLabel}</span>
             <span className="font-mono-tabular font-semibold text-[#0F172A]">
-              {filters.minAltitudeM <= 400 ? 'All' : `≥ ${filters.minAltitudeM} m`}
+              {filters.minAltitudeM <= 400 ? t.allLabel : `≥ ${filters.minAltitudeM} m`}
             </span>
           </div>
           <div className="flex items-center gap-1">
@@ -215,7 +253,7 @@ export function FilterSidebar({
                       : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#334155] hover:border-[#94A3B8]'
                   }`}
                 >
-                  {alt === 400 ? 'All' : `${alt}m`}
+                  {alt === 400 ? t.allLabel : `${alt}m`}
                 </button>
               );
             })}
@@ -243,8 +281,8 @@ export function FilterSidebar({
                 {mode === 'all'
                   ? t.allAccess
                   : mode === 'direct_transit'
-                    ? 'Direct'
-                    : 'Lift'}
+                    ? t.directShort
+                    : t.liftShort}
               </button>
             ))}
           </div>
@@ -293,8 +331,8 @@ export function FilterSidebar({
             }`}
           >
             {filters.statuses.includes('likely_closed_no_snow')
-              ? 'Hide no-snow'
-              : 'No-snow hidden'}
+              ? t.hideNoSnow
+              : t.noSnowHidden}
           </button>
         </div>
 
@@ -336,7 +374,7 @@ export function FilterSidebar({
               <div className="flex items-center justify-between text-[11px] mb-1">
                 <span className="font-medium text-[#475569]">{t.minSnowLabel}</span>
                 <span className="font-mono-tabular font-semibold text-[#0F172A]">
-                  {filters.minSnowCm === 0 ? 'All' : `≥ ${filters.minSnowCm} cm`}
+                  {filters.minSnowCm === 0 ? t.allLabel : `≥ ${filters.minSnowCm} cm`}
                 </span>
               </div>
               <input
@@ -465,7 +503,7 @@ export function FilterSidebar({
                 onClick={onRetryTransit}
                 className="text-[#0B5CAD] hover:underline cursor-pointer"
               >
-                Retry ÖPNV
+                {t.retryOpnv}
               </button>
             )}
             {hasActiveFilters && (
@@ -502,6 +540,7 @@ export function FilterSidebar({
           </select>
         </div>
         <AreaSearchInput
+          t={t}
           value={filters.searchText}
           onChange={(value) => onUpdateFilters({searchText: value})}
           hubs={allHubs}
@@ -511,7 +550,7 @@ export function FilterSidebar({
       </div>
 
       {/* Scrollable Ski Areas List — 5 core metrics clearly shown on every row */}
-      <div className="flex-1 overflow-y-auto thin-scroll divide-y divide-[#F1F5F9]">
+      <div className="lg:flex-1 lg:min-h-0 lg:overflow-y-auto thin-scroll divide-y divide-[#F1F5F9]">
         {rankedAreas.length === 0 ? (
           <div className="p-6 text-center space-y-2">
             {(() => {
@@ -524,7 +563,7 @@ export function FilterSidebar({
               if (hiddenByFilters) {
                 return (
                   <p className="text-sm text-[#475569]">
-                    &ldquo;{filters.searchText.trim()}&rdquo; matches a ski area, but it is hidden by your active filters (e.g. Max ÖPNV, altitude, snow, or Open km &gt; 0).
+                    {t.hiddenByFiltersHint(filters.searchText.trim())}
                   </p>
                 );
               }
@@ -615,7 +654,7 @@ export function FilterSidebar({
                         e.stopPropagation();
                         onToggleFavorite(hub.id);
                       }}
-                      aria-label={isFav ? 'Remove favorite' : 'Add favorite'}
+                      aria-label={isFav ? t.removeFavoriteLabel : t.addFavoriteLabel}
                       className="p-0.5 text-[#CBD5E1] hover:text-[#D97706] cursor-pointer"
                     >
                       <Star
@@ -653,7 +692,7 @@ export function FilterSidebar({
                     {status === 'likely_closed_no_snow' && (
                       <span className="text-[#B45309] font-medium">
                         {t.statuses.likely_closed_no_snow}
-                        {hub.hasSnowmaking ? ' · snowmaking*' : ''}
+                        {hub.hasSnowmaking ? ` · ${t.snowmakingShort}` : ''}
                       </span>
                     )}
                     {hub.accessType === 'lift_required' && (

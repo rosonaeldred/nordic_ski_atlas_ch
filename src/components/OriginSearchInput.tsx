@@ -1,10 +1,12 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {MapPin, Search, X} from 'lucide-react';
 import type {SkiAreaHub, TransitLocation} from '../types';
+import type {Translations} from '../i18n/translations';
 import {searchSwissStations} from '../services/transitApi';
 import {normalizeSearch} from './AreaSearchInput';
 
 interface OriginSearchInputProps {
+  t: Translations;
   valueName: string;
   lat: number;
   lng: number;
@@ -17,6 +19,7 @@ interface OriginSearchInputProps {
 }
 
 export function OriginSearchInput({
+  t,
   valueName,
   lat,
   lng,
@@ -123,7 +126,7 @@ export function OriginSearchInput({
               setQuery('');
               setOpen(true);
             }}
-            aria-label="Clear origin"
+            aria-label={t.clearOriginLabel}
             className="absolute right-2 text-[#64748B] hover:text-[#0F172A] cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
@@ -137,7 +140,9 @@ export function OriginSearchInput({
           (query.trim().length >= 2 && query.trim() !== valueName)) && (
           <div className="absolute left-0 right-0 top-full mt-1 z-[700] bg-white border border-[#CBD5E1] rounded-md shadow-lg max-h-64 overflow-y-auto thin-scroll">
             {loading && suggestions.length === 0 && (
-              <div className="px-3 py-2 text-xs text-[#64748B]">Searching stations...</div>
+              <div className="px-3 py-2 text-xs text-[#64748B]">
+                {t.searchingStationsLabel}
+              </div>
             )}
             {suggestions.map((st, idx) => (
               <button
@@ -147,18 +152,18 @@ export function OriginSearchInput({
                 className="w-full text-left px-3 py-2 text-xs hover:bg-[#F1F5F9] text-[#0F172A] flex items-center justify-between gap-2 cursor-pointer border-b last:border-b-0 border-[#F1F5F9]"
               >
                 <span className="truncate font-medium">{st.name}</span>
-                <span className="text-[10px] text-[#64748B] shrink-0">SBB / ÖPNV</span>
+                <span className="text-[10px] text-[#64748B] shrink-0">SBB / {t.opnvShort}</span>
               </button>
             ))}
             {!loading && suggestions.length === 0 && matchingAreas.length === 0 && (
               <div className="px-3 py-2 text-xs text-[#64748B]">
-                No ÖPNV station found for &ldquo;{query.trim()}&rdquo;
+                {t.noStationFoundLabel(query.trim())}
               </div>
             )}
             {matchingAreas.length > 0 && onSelectArea && (
               <div className="border-t border-[#E2E8F0] bg-[#F8FAFC]">
                 <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#475569]">
-                  Matching ski areas (click to open)
+                  {t.matchingAreasHeading}
                 </div>
                 {matchingAreas.map((hub) => (
                   <button
@@ -175,7 +180,9 @@ export function OriginSearchInput({
                       <MapPin className="w-3.5 h-3.5 text-[#1E40AF] shrink-0" />
                       <span className="truncate font-medium">{hub.name}</span>
                     </span>
-                    <span className="text-[10px] text-[#1E40AF] shrink-0">Open area</span>
+                    <span className="text-[10px] text-[#1E40AF] shrink-0">
+                      {t.openAreaAction}
+                    </span>
                   </button>
                 ))}
               </div>

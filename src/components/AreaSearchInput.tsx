@@ -1,6 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {MapPin, Search, X} from 'lucide-react';
 import type {SkiAreaHub} from '../types';
+import type {Translations} from '../i18n/translations';
 
 export function normalizeSearch(s: string): string {
   return s
@@ -13,6 +14,7 @@ export function normalizeSearch(s: string): string {
 }
 
 interface AreaSearchInputProps {
+  t: Translations;
   value: string;
   onChange: (value: string) => void;
   hubs: SkiAreaHub[];
@@ -23,6 +25,7 @@ interface AreaSearchInputProps {
 }
 
 export function AreaSearchInput({
+  t,
   value,
   onChange,
   hubs,
@@ -82,7 +85,7 @@ export function AreaSearchInput({
               onChange('');
               setOpen(false);
             }}
-            aria-label="Clear area search"
+            aria-label={t.clearAreaSearchLabel}
             className="absolute right-2 text-[#64748B] hover:text-[#0F172A] cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
@@ -94,7 +97,7 @@ export function AreaSearchInput({
         <div className="absolute left-0 right-0 top-full mt-1 z-[750] bg-white border border-[#CBD5E1] rounded-md shadow-lg max-h-56 overflow-y-auto thin-scroll">
           {matches.length === 0 ? (
             <div className="px-3 py-2 text-xs text-[#64748B]">
-              No matching ski area
+              {t.noMatchingAreaLabel}
             </div>
           ) : (
             matches.map((hub) => (

@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {
   Camera,
   ChevronDown,
@@ -81,14 +81,117 @@ export function AreaDetailDrawer({
   onHoverElevationPoint,
 }: AreaDetailDrawerProps) {
   const [expandedConn, setExpandedConn] = useState<number | null>(null);
+  const [showUnnamed, setShowUnnamed] = useState(false);
+
+  useEffect(() => {
+    setExpandedConn(null);
+    setShowUnnamed(false);
+  }, [hub.id]);
   const areaStatus = inferAreaStatus(snow, trails);
   const osmTotalKm = trails.reduce((sum, tr) => sum + tr.lengthKm, 0);
   const trailStatuses = trails.map((tr) => computeTrailStatus(tr, snow));
   const openTrailCount = trailStatuses.filter((st) => st === 'open').length;
+  const openKmTotal = trails.reduce(
+    (sum, tr, idx) => (trailStatuses[idx] === 'open' ? sum + tr.lengthKm : sum),
+    0
+  );
   const reportedTrailCount = trails.filter(
     (tr) => tr.osmStatus === 'open' || tr.osmStatus === 'closed'
   ).length;
   const hasAnyTrailStatus = trailStatuses.some((st) => st !== 'no_report');
+  const isClubFeed = trails.length > 0 && trails[0].source === 'club_feed';
+  const feedSource = trails[0]?.sourceLabel ?? '';
+
+  // Option 2: Network breakdown by difficulty and style
+  const diffKm: Record<TrailSegment['difficulty'], number> = {
+    easy: 0,
+    medium: 0,
+    hard: 0,
+    unknown: 0,
+  };
+  const styleKm: Record<TrailSegment['style'], number> = {
+    both: 0,
+    classic: 0,
+    skating: 0,
+    unknown: 0,
+  };
+  let litKm = 0;
+  for (const tr of trails) {
+    diffKm[tr.difficulty] += tr.lengthKm;
+    styleKm[tr.style] += tr.lengthKm;
+    if (tr.lit) litKm += tr.lengthKm;
+  }
+
+  // Group named trails by route name (while keeping individual club sectors unmerged)
+  const namedGroups = (() => {
+    if (isClubFeed) {
+      return trails.map((tr, idx) => ({
+        key: tr.id,
+        primaryId: tr.id,
+        ids: [tr.id],
+        name: tr.name,
+        difficulty: tr.difficulty,
+        style: tr.style,
+        lit: tr.lit,
+        lengthKm: tr.lengthKm,
+        status: trailStatuses[idx],
+        conditionNote: tr.conditionNote,
+      }));
+    }
+    const map = new Map<
+      string,
+      {
+        key: string;
+        primaryId: string;
+        ids: string[];
+        name: string;
+        difficulty: TrailSegment['difficulty'];
+        style: TrailSegment['style'];
+        lit: boolean;
+        lengthKm: number;
+        status: ReturnType<typeof computeTrailStatus>;
+        conditionNote?: string;
+        longestKm: number;
+      }
+    >();
+    trails.forEach((tr, idx) => {
+      if (tr.isUnnamed) return;
+      const k = `${tr.name.toLowerCase()}__${tr.difficulty}`;
+      const existing = map.get(k);
+      const st = trailStatuses[idx];
+      if (!existing) {
+        map.set(k, {
+          key: k,
+          primaryId: tr.id,
+          ids: [tr.id],
+          name: tr.name,
+          difficulty: tr.difficulty,
+          style: tr.style,
+          lit: tr.lit,
+          lengthKm: tr.lengthKm,
+          status: st,
+          conditionNote: tr.conditionNote,
+          longestKm: tr.lengthKm,
+        });
+      } else {
+        existing.ids.push(tr.id);
+        existing.lengthKm += tr.lengthKm;
+        existing.lit = existing.lit || tr.lit;
+        if (tr.lengthKm > existing.longestKm) {
+          existing.longestKm = tr.lengthKm;
+          existing.primaryId = tr.id;
+          if (tr.difficulty !== 'unknown') existing.difficulty = tr.difficulty;
+          if (tr.style !== 'unknown') existing.style = tr.style;
+        }
+        if (st === 'open') existing.status = 'open';
+      }
+    });
+    return Array.from(map.values());
+  })();
+
+  const unnamedTrails = isClubFeed ? [] : trails.filter((tr) => tr.isUnnamed);
+  const unnamedKm = unnamedTrails.reduce((s, tr) => s + tr.lengthKm, 0);
+
   const includesCableway =
     transit?.connections?.some((c) => c.includesCableway) ?? false;
 
@@ -104,7 +207,7 @@ export function AreaDetailDrawer({
             <button
               type="button"
               onClick={onToggleFavorite}
-              aria-label={isFavorite ? 'Remove favorite' : 'Add favorite'}
+              aria-label={isFavorite ? t.removeFavoriteLabel : t.addFavoriteLabel}
               className="text-[#CBD5E1] hover:text-[#D97706] cursor-pointer shrink-0"
             >
               <Star
@@ -139,7 +242,7 @@ export function AreaDetailDrawer({
               rel="noopener noreferrer"
               className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold text-white bg-[#6D28D9] border border-[#5B21B6] rounded-md hover:bg-[#5B21B6] transition-colors whitespace-nowrap shadow-xs"
             >
-              InfoSnow live snow &amp; Loipen report
+              {t.infosnowButtonLabel}
               <ExternalLink className="w-3.5 h-3.5" />
             </a>
           )}
@@ -195,13 +298,13 @@ export function AreaDetailDrawer({
                 </div>
               </div>
               <div className="border-x border-[#E2E8F0]">
-                <div className="text-[10px] text-[#64748B]">Temp</div>
+                <div className="text-[10px] text-[#64748B]">{t.tempLabel}</div>
                 <div className="text-sm font-mono-tabular font-semibold text-[#0F172A]">
                   {snow.temperatureC > 0 ? `+${snow.temperatureC}` : snow.temperatureC}°C
                 </div>
               </div>
               <div>
-                <div className="text-[10px] text-[#64748B]">48h snow</div>
+                <div className="text-[10px] text-[#64748B]">{t.forecast48hLabel}</div>
                 <div className="text-sm font-mono-tabular font-semibold text-[#0F172A]">
                   {snow.freshSnow48hCm} cm
                 </div>
@@ -250,7 +353,7 @@ export function AreaDetailDrawer({
                 className="inline-flex items-center gap-1 font-medium underline cursor-pointer shrink-0"
               >
                 <RefreshCw className="w-3 h-3" />
-                Retry
+                {t.retryShort}
               </button>
             </div>
           )}
@@ -300,7 +403,7 @@ export function AreaDetailDrawer({
                             <div className="min-w-0">
                               <span className="font-mono-tabular font-medium text-[#0F172A]">
                                 {leg.isWalk
-                                  ? 'Walk'
+                                  ? t.walkLeg
                                   : `${leg.category}${leg.number ? ` ${leg.number}` : ''}`}
                               </span>
                               {' · '}
@@ -454,25 +557,82 @@ export function AreaDetailDrawer({
           )}
         </section>
 
-        {/* Section 4: Live OpenStreetMap Trail Breakdown Table */}
-        <section className="p-4 space-y-2">
+        {/* Section 4: Network Breakdown + Official Sectors / Mapped Trails */}
+        <section className="p-4 space-y-2.5">
           <div className="space-y-0.5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-[#0F172A]">
-                {t.trailsHeading(trails.length)}
+                {isClubFeed
+                  ? t.officialTrailsHeading(trails.length, feedSource)
+                  : t.trailsHeading(trails.length)}
               </h3>
               {!trailsLoading && reportedTrailCount > 0 && (
                 <span className="text-[11px] font-mono-tabular font-medium text-[#1E40AF]">
-                  {openTrailCount}/{trails.length} open (OSM)
+                  {isClubFeed
+                    ? t.openSectorsSummary(openTrailCount, trails.length, feedSource)
+                    : t.openTrailsSummary(openTrailCount, trails.length)}
                 </span>
               )}
             </div>
             {!trailsLoading && trails.length > 0 && (
               <p className="text-[11px] text-[#64748B] font-mono-tabular">
-                {t.osmReferenceNote(osmTotalKm.toFixed(1), hub.catalogTotalKm)}
+                {isClubFeed
+                  ? t.feedMetaNote(openKmTotal.toFixed(1), osmTotalKm.toFixed(1), feedSource)
+                  : t.osmReferenceNote(osmTotalKm.toFixed(1), hub.catalogTotalKm)}
               </p>
             )}
           </div>
+
+          {!trailsLoading && trails.length > 0 && osmTotalKm > 0 && (
+            <div className="p-2.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-md space-y-2">
+              <div className="h-2 rounded-full overflow-hidden flex bg-[#E2E8F0]">
+                {(['easy', 'medium', 'hard', 'unknown'] as const).map((dk) => {
+                  const pct = (diffKm[dk] / osmTotalKm) * 100;
+                  if (pct <= 0) return null;
+                  return (
+                    <div
+                      key={dk}
+                      style={{width: `${pct}%`, backgroundColor: DIFF_COLOR[dk]}}
+                      title={`${t.difficulties[dk]}: ${diffKm[dk].toFixed(1)} km`}
+                    />
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#334155] font-mono-tabular">
+                {(['easy', 'medium', 'hard', 'unknown'] as const).map((dk) => {
+                  if (diffKm[dk] <= 0) return null;
+                  return (
+                    <span key={dk} className="inline-flex items-center gap-1 whitespace-nowrap">
+                      <span
+                        className="w-2 h-2 rounded-xs shrink-0"
+                        style={{backgroundColor: DIFF_COLOR[dk]}}
+                      />
+                      <span>{t.difficulties[dk]}</span>
+                      <span className="font-semibold text-[#0F172A]">
+                        {diffKm[dk].toFixed(1)} km
+                      </span>
+                    </span>
+                  );
+                })}
+              </div>
+              {(styleKm.both > 0 || styleKm.classic > 0 || styleKm.skating > 0 || litKm > 0) && (
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10px] text-[#64748B] font-mono-tabular pt-1 border-t border-[#E2E8F0]">
+                  {(['both', 'classic', 'skating'] as const).map((sk) =>
+                    styleKm[sk] > 0 ? (
+                      <span key={sk}>
+                        {t.styles[sk]}: {styleKm[sk].toFixed(1)} km
+                      </span>
+                    ) : null
+                  )}
+                  {litKm > 0 && (
+                    <span>
+                      {t.litShort}: {litKm.toFixed(1)} km
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {trailsLoading && (
             <div className="space-y-1.5">
@@ -484,7 +644,7 @@ export function AreaDetailDrawer({
 
           {trailsError && !trailsLoading && (
             <div className="p-2.5 bg-[#FFFBEB] border border-[#FDE68A] rounded-md flex items-center justify-between gap-2 text-xs text-[#92400E]">
-              <span>{trailsError}</span>
+              <span>{t.overpassBusyError}</span>
               <button
                 type="button"
                 onClick={onRetryTrails}
@@ -515,25 +675,26 @@ export function AreaDetailDrawer({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F1F5F9]">
-                  {trails.map((tr, idx) => {
-                    const isSel = tr.id === selectedTrailId;
-                    const st = trailStatuses[idx];
+                  {namedGroups.map((grp) => {
+                    const isSel = selectedTrailId !== null && grp.ids.includes(selectedTrailId);
+                    const st = grp.status;
                     return (
                       <tr
-                        key={tr.id}
-                        onClick={() => onSelectTrail(tr.id)}
+                        key={grp.key}
+                        onClick={() => onSelectTrail(grp.primaryId)}
                         className={`cursor-pointer transition-colors ${
                           isSel ? 'bg-[#EFF6FF]' : 'hover:bg-[#F8FAFC]'
                         }`}
                       >
                         <td className="px-2.5 py-1.5 text-[#0F172A] max-w-[165px]">
-                          <div className="truncate font-medium">
-                            {tr.isUnnamed ? t.unnamedTrack : tr.name}
+                          <div className="truncate font-medium" title={grp.name}>
+                            {grp.name}
                           </div>
-                          {tr.style !== 'unknown' && (
-                            <div className="text-[10px] text-[#64748B]">
-                              {t.styles[tr.style]}
-                              {tr.lit ? ' · Lit' : ''}
+                          {(grp.conditionNote || grp.style !== 'unknown') && (
+                            <div className="text-[10px] text-[#64748B] truncate">
+                              {grp.conditionNote
+                                ? grp.conditionNote
+                                : `${t.styles[grp.style]}${grp.lit ? ` · ${t.litShort}` : ''}`}
                             </div>
                           )}
                         </td>
@@ -541,9 +702,9 @@ export function AreaDetailDrawer({
                           <span className="inline-flex items-center gap-1 text-[#334155]">
                             <span
                               className="w-2 h-2 rounded-xs shrink-0"
-                              style={{backgroundColor: DIFF_COLOR[tr.difficulty]}}
+                              style={{backgroundColor: DIFF_COLOR[grp.difficulty]}}
                             />
-                            {t.difficulties[tr.difficulty]}
+                            {t.difficulties[grp.difficulty]}
                           </span>
                         </td>
                         <td
@@ -551,7 +712,7 @@ export function AreaDetailDrawer({
                             hasAnyTrailStatus ? 'px-1.5' : 'px-2.5'
                           }`}
                         >
-                          {tr.lengthKm.toFixed(1)} km
+                          {grp.lengthKm.toFixed(1)} km
                         </td>
                         {hasAnyTrailStatus && (
                           <td className="px-2.5 py-1.5 text-right whitespace-nowrap">
@@ -564,11 +725,11 @@ export function AreaDetailDrawer({
                                     ? 'text-[#B45309] font-medium'
                                     : st === 'open'
                                       ? 'text-[#1E40AF] font-medium'
-                                      : 'text-[#475569]'
+                                      : 'text-[#64748B]'
                                 }
                               >
                                 {st === 'likely_closed_no_snow'
-                                  ? 'No snow'
+                                  ? t.noSnowShort
                                   : t.statuses[st]}
                               </span>
                             )}
@@ -577,6 +738,89 @@ export function AreaDetailDrawer({
                       </tr>
                     );
                   })}
+
+                  {unnamedTrails.length > 0 && (
+                    <>
+                      <tr
+                        onClick={() => setShowUnnamed((v) => !v)}
+                        className="bg-[#F8FAFC] hover:bg-[#F1F5F9] cursor-pointer text-[#475569]"
+                      >
+                        <td colSpan={hasAnyTrailStatus ? 4 : 3} className="px-2.5 py-1.5">
+                          <div className="flex items-center justify-between gap-2 text-[11px] font-medium">
+                            <span className="inline-flex items-center gap-1">
+                              {showUnnamed ? (
+                                <ChevronUp className="w-3.5 h-3.5" />
+                              ) : (
+                                <ChevronDown className="w-3.5 h-3.5" />
+                              )}
+                              {t.unnamedSegmentsGroup(unnamedTrails.length, unnamedKm.toFixed(1))}
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                      {showUnnamed &&
+                        unnamedTrails.map((tr) => {
+                          const isSel = tr.id === selectedTrailId;
+                          const st = computeTrailStatus(tr, snow);
+                          return (
+                            <tr
+                              key={tr.id}
+                              onClick={() => onSelectTrail(tr.id)}
+                              className={`cursor-pointer transition-colors ${
+                                isSel ? 'bg-[#EFF6FF]' : 'hover:bg-[#F8FAFC]'
+                              }`}
+                            >
+                              <td className="px-2.5 py-1.5 pl-6 text-[#475569] max-w-[165px]">
+                                <div className="truncate">{t.unnamedTrack}</div>
+                                {tr.style !== 'unknown' && (
+                                  <div className="text-[10px] text-[#64748B]">
+                                    {t.styles[tr.style]}
+                                    {tr.lit ? ` · ${t.litShort}` : ''}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-1.5 py-1.5 whitespace-nowrap">
+                                <span className="inline-flex items-center gap-1 text-[#334155]">
+                                  <span
+                                    className="w-2 h-2 rounded-xs shrink-0"
+                                    style={{backgroundColor: DIFF_COLOR[tr.difficulty]}}
+                                  />
+                                  {t.difficulties[tr.difficulty]}
+                                </span>
+                              </td>
+                              <td
+                                className={`py-1.5 text-right font-mono-tabular text-[#0F172A] whitespace-nowrap ${
+                                  hasAnyTrailStatus ? 'px-1.5' : 'px-2.5'
+                                }`}
+                              >
+                                {tr.lengthKm.toFixed(1)} km
+                              </td>
+                              {hasAnyTrailStatus && (
+                                <td className="px-2.5 py-1.5 text-right whitespace-nowrap">
+                                  {st === 'no_report' ? (
+                                    <span className="text-[#94A3B8]">—</span>
+                                  ) : (
+                                    <span
+                                      className={
+                                        st === 'likely_closed_no_snow'
+                                          ? 'text-[#B45309] font-medium'
+                                          : st === 'open'
+                                            ? 'text-[#1E40AF] font-medium'
+                                            : 'text-[#64748B]'
+                                      }
+                                    >
+                                      {st === 'likely_closed_no_snow'
+                                        ? t.noSnowShort
+                                        : t.statuses[st]}
+                                    </span>
+                                  )}
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })}
+                    </>
+                  )}
                 </tbody>
               </table>
             </div>
