@@ -60,3 +60,18 @@ export function writePref<T>(key: string, value: T): void {
     // Ignore
   }
 }
+
+const inflightMap = new Map<string, Promise<unknown>>();
+
+export function dedupeInflight<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const existing = inflightMap.get(key);
+  if (existing) {
+    return existing as Promise<T>;
+  }
+  const promise = fn().finally(() => {
+    inflightMap.delete(key);
+  });
+  inflightMap.set(key, promise);
+  return promise;
+}
+

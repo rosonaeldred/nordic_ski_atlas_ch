@@ -320,7 +320,7 @@ export function SwisstopoMap({
 
     L.tileLayer(SWISSTOPO_GREY, {
       attribution:
-        '&copy; <a href="https://www.swisstopo.ch" target="_blank" rel="noopener noreferrer">swisstopo</a> · &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OSM</a> · transport.opendata.ch · Open-Meteo',
+        '&copy; <a href="https://www.swisstopo.ch" target="_blank" rel="noopener noreferrer">swisstopo</a> · &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> (ODbL) · <a href="https://transport.opendata.ch" target="_blank" rel="noopener noreferrer">transport.opendata.ch</a> · <a href="https://open-meteo.com" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (CC BY 4.0)',
       maxZoom: 18,
     }).addTo(map);
 

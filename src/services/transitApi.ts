@@ -1,9 +1,9 @@
 import type {TransitConnection, TransitLeg, TransitLocation} from '../types';
-import {getCached, setCached} from './cache';
+import {dedupeInflight, getCached, setCached} from './cache';
 
 const BASE = 'https://transport.opendata.ch/v1';
-const TRANSIT_TTL_MS = 20 * 60 * 1000; // 20 minutes
-const LOC_TTL_MS = 60 * 60 * 1000; // 1 hour
+const TRANSIT_TTL_MS = 60 * 60 * 1000; // 60 minutes
+const LOC_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 
 const CABLEWAY_CATEGORIES = new Set([
   'FUN',
@@ -89,21 +89,26 @@ export async function fetchTransitConnections(
   time?: string,
   signal?: AbortSignal
 ): Promise<TransitConnection[]> {
-  // Bucket time by 30 minutes for effective caching
-  const bucketKey = `${from.toLowerCase()}__${to.toLowerCase()}__${date ?? ''}__${(time ?? '').slice(0, 4)}`;
-  const cacheKey = `conn_${bucketKey}`;
+  // Bucket time cleanly to 30-minute slots so nearby queries reuse cached schedules
+  const mm = Number((time ?? '').slice(3, 5) || '0');
+  const half = mm >= 30 ? '30' : '00';
+  const hh = (time ?? '').slice(0, 2);
+  const timeBucket = hh ? `${hh}:${half}` : '';
+  const bucketKey = `${from.toLowerCase()}__${to.toLowerCase()}__${date ?? ''}__${timeBucket}`;
+  const cacheKey = `conn_v2_${bucketKey}`;
   const cached = getCached<TransitConnection[]>(cacheKey);
   if (cached) return cached;
 
-  const params = new URLSearchParams({
-    from,
-    to,
-    limit: '3',
-  });
-  if (date) params.set('date', date);
-  if (time) params.set('time', time);
+  return dedupeInflight(cacheKey, async () => {
+    const params = new URLSearchParams({
+      from,
+      to,
+      limit: '3',
+    });
+    if (date) params.set('date', date);
+    if (time) params.set('time', time);
 
-  const res = await fetch(`${BASE}/connections?${params.toString()}`, {signal});
+    const res = await fetch(`${BASE}/connections?${params.toString()}`, {signal});
   if (res.status === 429) {
     throw new Error('rate_limited');
   }
@@ -145,8 +150,9 @@ export async function fetchTransitConnections(
       };
     });
 
-  if (parsed.length > 0) {
-    setCached(cacheKey, parsed, TRANSIT_TTL_MS);
-  }
-  return parsed;
+    if (parsed.length > 0) {
+      setCached(cacheKey, parsed, TRANSIT_TTL_MS);
+    }
+    return parsed;
+  });
 }

@@ -149,8 +149,11 @@ export default function App() {
     };
   }, []);
 
-  // 2. Throttled wave queue fetching real ÖPNV durations from transport.opendata.ch
-  // Anchors resolve FIRST so the Chronotrains-style transit zones shape accurately right away.
+  const showZonesRef = useRef(showZones);
+  showZonesRef.current = showZones;
+
+  // 2. Polite throttled wave queue fetching real ÖPNV durations from transport.opendata.ch
+  // Anchors resolve FIRST (only when Transit Zones overlay is enabled) so zone contours render cleanly.
   useEffect(() => {
     if (transitAbortRef.current) {
       transitAbortRef.current.abort();
@@ -178,54 +181,93 @@ export default function App() {
     setTransitProgress({done: 0, total: sortedHubs.length, loading: true});
 
     const runQueue = async () => {
-      // Phase A: Sample 12 Swiss rail anchors in small waves for Chronotrains-style contours
-      const resolvedAnchors: AnchorSample[] = [];
-      const concurrency = 3;
+      const concurrency = 2;
+      let rateLimitHits = 0;
+      let abortedForRateLimit = false;
 
-      for (let i = 0; i < RAIL_ANCHORS.length; i += concurrency) {
-        if (ctrl.signal.aborted) return;
-        const batch = RAIL_ANCHORS.slice(i, i + concurrency);
-        await Promise.all(
-          batch.map(async (anc) => {
-            if (haversineKm(origin.lat, origin.lng, anc.lat, anc.lng) < 2.5) {
-              resolvedAnchors.push({lat: anc.lat, lng: anc.lng, minutes: 0});
-              return;
-            }
-            try {
-              const conns = await fetchTransitConnections(
-                origin.name,
-                anc.transitStop,
-                departureDate,
-                departureTime,
-                ctrl.signal
-              );
-              if (conns.length > 0) {
-                const best = conns.reduce((p, c) =>
-                  c.durationMinutes < p.durationMinutes ? c : p
-                );
-                resolvedAnchors.push({
-                  lat: anc.lat,
-                  lng: anc.lng,
-                  minutes: best.durationMinutes,
-                });
+      // Phase A: Sample 12 Swiss rail anchors in gentle waves only when Transit Zones are visible
+      if (showZonesRef.current) {
+        const resolvedAnchors: AnchorSample[] = [];
+        for (let i = 0; i < RAIL_ANCHORS.length; i += concurrency) {
+          if (ctrl.signal.aborted || abortedForRateLimit) break;
+          const batch = RAIL_ANCHORS.slice(i, i + concurrency);
+          let batchThrottled = false;
+
+          await Promise.all(
+            batch.map(async (anc) => {
+              if (haversineKm(origin.lat, origin.lng, anc.lat, anc.lng) < 2.5) {
+                resolvedAnchors.push({lat: anc.lat, lng: anc.lng, minutes: 0});
+                return;
               }
-            } catch {
-              // Skip failed anchor cleanly
-            }
-          })
-        );
-        if (!ctrl.signal.aborted) {
+              try {
+                const conns = await fetchTransitConnections(
+                  origin.name,
+                  anc.transitStop,
+                  departureDate,
+                  departureTime,
+                  ctrl.signal
+                );
+                if (conns.length > 0) {
+                  const best = conns.reduce((p, c) =>
+                    c.durationMinutes < p.durationMinutes ? c : p
+                  );
+                  resolvedAnchors.push({
+                    lat: anc.lat,
+                    lng: anc.lng,
+                    minutes: best.durationMinutes,
+                  });
+                }
+              } catch (err) {
+                if ((err as Error).message === 'rate_limited') {
+                  batchThrottled = true;
+                }
+              }
+            })
+          );
+
+          if (ctrl.signal.aborted) return;
           setAnchorTimes([...resolvedAnchors]);
+
+          if (batchThrottled) {
+            rateLimitHits += 1;
+            if (rateLimitHits >= 2) {
+              abortedForRateLimit = true;
+              break;
+            }
+            await new Promise((r) => setTimeout(r, 1600));
+          } else {
+            await new Promise((r) => setTimeout(r, 180));
+          }
         }
-        await new Promise((r) => setTimeout(r, 90));
       }
 
-      // Phase B: Resolve all 36 ski area hubs nearest-first
+      // Phase B: Resolve all ski area hubs nearest-first with polite pauses & 429 circuit breaker
       let completed = 0;
       for (let i = 0; i < sortedHubs.length; i += concurrency) {
         if (ctrl.signal.aborted) return;
+        if (abortedForRateLimit) {
+          const remainingResults: Record<string, TransitEstimate> = {};
+          for (let j = i; j < sortedHubs.length; j++) {
+            remainingResults[sortedHubs[j].id] = {
+              status: 'error',
+              connections: [],
+              bestDurationMin: null,
+              bestTransfers: null,
+              errorMsg: 'rate_limited',
+            };
+          }
+          setTransitMap((prev) => ({...prev, ...remainingResults}));
+          setTransitProgress({
+            done: sortedHubs.length,
+            total: sortedHubs.length,
+            loading: false,
+          });
+          return;
+        }
+
         const batch = sortedHubs.slice(i, i + concurrency);
         const batchResults: Record<string, TransitEstimate> = {};
+        let batchThrottled = false;
 
         await Promise.all(
           batch.map(async (hub) => {
@@ -259,12 +301,16 @@ export default function App() {
               }
             } catch (err) {
               if ((err as Error).name === 'AbortError') return;
+              const msg = (err as Error).message;
+              if (msg === 'rate_limited') {
+                batchThrottled = true;
+              }
               batchResults[hub.id] = {
                 status: 'error',
                 connections: [],
                 bestDurationMin: null,
                 bestTransfers: null,
-                errorMsg: (err as Error).message,
+                errorMsg: msg,
               };
             } finally {
               completed += 1;
@@ -274,12 +320,34 @@ export default function App() {
 
         if (ctrl.signal.aborted) return;
         setTransitMap((prev) => ({...prev, ...batchResults}));
-        setTransitProgress({
-          done: completed,
-          total: sortedHubs.length,
-          loading: completed < sortedHubs.length,
-        });
-        await new Promise((r) => setTimeout(r, 110));
+
+        if (batchThrottled) {
+          rateLimitHits += 1;
+          if (rateLimitHits >= 2) {
+            abortedForRateLimit = true;
+            if (i + concurrency >= sortedHubs.length) {
+              setTransitProgress({
+                done: sortedHubs.length,
+                total: sortedHubs.length,
+                loading: false,
+              });
+            }
+            continue;
+          }
+          setTransitProgress({
+            done: completed,
+            total: sortedHubs.length,
+            loading: completed < sortedHubs.length,
+          });
+          await new Promise((r) => setTimeout(r, 1600));
+        } else {
+          setTransitProgress({
+            done: completed,
+            total: sortedHubs.length,
+            loading: completed < sortedHubs.length,
+          });
+          await new Promise((r) => setTimeout(r, 180));
+        }
       }
     };
 
@@ -289,6 +357,60 @@ export default function App() {
       ctrl.abort();
     };
   }, [origin.name, origin.lat, origin.lng, departureDate, departureTime, transitRetryTick]);
+
+  // If Transit Zones started disabled and the user toggles them on later, populate anchors once
+  useEffect(() => {
+    if (!showZones || anchorTimes.length > 0 || transitProgress.loading) return;
+    let active = true;
+    const ctrl = new AbortController();
+
+    (async () => {
+      const resolvedAnchors: AnchorSample[] = [];
+      for (let i = 0; i < RAIL_ANCHORS.length; i += 2) {
+        if (!active || ctrl.signal.aborted) return;
+        const batch = RAIL_ANCHORS.slice(i, i + 2);
+        let throttled = false;
+        await Promise.all(
+          batch.map(async (anc) => {
+            if (haversineKm(origin.lat, origin.lng, anc.lat, anc.lng) < 2.5) {
+              resolvedAnchors.push({lat: anc.lat, lng: anc.lng, minutes: 0});
+              return;
+            }
+            try {
+              const conns = await fetchTransitConnections(
+                origin.name,
+                anc.transitStop,
+                departureDate,
+                departureTime,
+                ctrl.signal
+              );
+              if (conns.length > 0) {
+                const best = conns.reduce((p, c) =>
+                  c.durationMinutes < p.durationMinutes ? c : p
+                );
+                resolvedAnchors.push({
+                  lat: anc.lat,
+                  lng: anc.lng,
+                  minutes: best.durationMinutes,
+                });
+              }
+            } catch (err) {
+              if ((err as Error).message === 'rate_limited') throttled = true;
+            }
+          })
+        );
+        if (!active) return;
+        setAnchorTimes([...resolvedAnchors]);
+        if (throttled) break;
+        await new Promise((r) => setTimeout(r, 180));
+      }
+    })();
+
+    return () => {
+      active = false;
+      ctrl.abort();
+    };
+  }, [showZones, anchorTimes.length, transitProgress.loading, origin.name, origin.lat, origin.lng, departureDate, departureTime]);
 
   // 3. Load live OSM trails when a hub is selected
   const loadTrailsForHub = useCallback(async (hub: SkiAreaHub) => {

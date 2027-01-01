@@ -1,6 +1,6 @@
 import type {TrailDifficulty, TrailSegment, TrailStyle} from '../types';
 import {polylineLengthKm} from '../utils/format';
-import {getCached, setCached} from './cache';
+import {dedupeInflight, getCached, setCached} from './cache';
 
 const CLUB_FEED_TTL_MS = 15 * 60 * 1000; // 15 minutes
 
@@ -83,75 +83,77 @@ async function fetchGantrischLzgTrails(signal?: AbortSignal): Promise<TrailSegme
   const cached = getCached<TrailSegment[]>(cacheKey);
   if (cached) return cached;
 
-  const base = 'https://biketom64.github.io/lzg-loipen-gpx/';
-  const statusRes = await fetch(`${base}status.json`, {signal});
-  if (!statusRes.ok) {
-    throw new Error(`LZG status HTTP ${statusRes.status}`);
-  }
-  const statusJson = (await statusRes.json()) as LzgStatusResponse;
-  const sectors = statusJson.sectors ?? [];
-  if (sectors.length === 0) {
-    throw new Error('LZG status returned 0 sectors');
-  }
+  return dedupeInflight(cacheKey, async () => {
+    const base = 'https://biketom64.github.io/lzg-loipen-gpx/';
+    const statusRes = await fetch(`${base}status.json`, {signal});
+    if (!statusRes.ok) {
+      throw new Error(`LZG status HTTP ${statusRes.status}`);
+    }
+    const statusJson = (await statusRes.json()) as LzgStatusResponse;
+    const sectors = statusJson.sectors ?? [];
+    if (sectors.length === 0) {
+      throw new Error('LZG status returned 0 sectors');
+    }
 
-  const gpxTexts = await Promise.all(
-    sectors.map(async (sec) => {
-      try {
-        const res = await fetch(`${base}LZG-Sektor${sec.id}.gpx`, {signal});
-        if (!res.ok) return '';
-        return await res.text();
-      } catch {
-        return '';
+    const gpxTexts = await Promise.all(
+      sectors.map(async (sec) => {
+        try {
+          const res = await fetch(`${base}LZG-Sektor${sec.id}.gpx`, {signal});
+          if (!res.ok) return '';
+          return await res.text();
+        } catch {
+          return '';
+        }
+      })
+    );
+
+    const trails: TrailSegment[] = sectors.map((sec, idx) => {
+      const coords = gpxTexts[idx] ? parseGpxTrackCoords(gpxTexts[idx]) : [];
+      const cClosed = isLzgClosed(sec.klassisch);
+      const sClosed = isLzgClosed(sec.skating);
+      const isOpen = !cClosed || !sClosed;
+
+      const kmNum = Number(sec.km);
+      const lengthKm =
+        Number.isFinite(kmNum) && kmNum > 0
+          ? kmNum
+          : Math.round(polylineLengthKm(coords) * 10) / 10;
+
+      const notes: string[] = [];
+      if (sec.klassisch && sec.skating && sec.klassisch === sec.skating && isOpen) {
+        notes.push(sec.klassisch);
+      } else if (isOpen) {
+        if (sec.klassisch && !cClosed) notes.push(`Classic: ${sec.klassisch}`);
+        if (sec.skating && !sClosed) notes.push(`Skating: ${sec.skating}`);
       }
-    })
-  );
+      const remark = (sec.bemerkung ?? '').trim();
+      if (remark && remark !== '-') {
+        notes.push(remark);
+      }
 
-  const trails: TrailSegment[] = sectors.map((sec, idx) => {
-    const coords = gpxTexts[idx] ? parseGpxTrackCoords(gpxTexts[idx]) : [];
-    const cClosed = isLzgClosed(sec.klassisch);
-    const sClosed = isLzgClosed(sec.skating);
-    const isOpen = !cClosed || !sClosed;
+      // Clean prefix like "Sektor Blockhaus: " slightly for compact display while keeping full identity
+      const cleanName = sec.name.replace(/^Sektor\s+/i, '').trim();
 
-    const kmNum = Number(sec.km);
-    const lengthKm =
-      Number.isFinite(kmNum) && kmNum > 0
-        ? kmNum
-        : Math.round(polylineLengthKm(coords) * 10) / 10;
+      return {
+        id: `lzg-sektor-${sec.id}`,
+        name: cleanName,
+        isUnnamed: false,
+        difficulty: mapLzgDifficulty(sec.schwierigkeit),
+        style: mapLzgStyle(sec.klassisch, sec.skating),
+        lit: false,
+        lengthKm,
+        coords,
+        osmStatus: isOpen ? 'open' : 'closed',
+        source: 'club_feed',
+        sourceLabel: 'lzg.ch',
+        conditionNote: notes.join(' · ') || undefined,
+        updatedAt: statusJson.updatedAt,
+      };
+    });
 
-    const notes: string[] = [];
-    if (sec.klassisch && sec.skating && sec.klassisch === sec.skating && isOpen) {
-      notes.push(sec.klassisch);
-    } else if (isOpen) {
-      if (sec.klassisch && !cClosed) notes.push(`Classic: ${sec.klassisch}`);
-      if (sec.skating && !sClosed) notes.push(`Skating: ${sec.skating}`);
-    }
-    const remark = (sec.bemerkung ?? '').trim();
-    if (remark && remark !== '-') {
-      notes.push(remark);
-    }
-
-    // Clean prefix like "Sektor Blockhaus: " slightly for compact display while keeping full identity
-    const cleanName = sec.name.replace(/^Sektor\s+/i, '').trim();
-
-    return {
-      id: `lzg-sektor-${sec.id}`,
-      name: cleanName,
-      isUnnamed: false,
-      difficulty: mapLzgDifficulty(sec.schwierigkeit),
-      style: mapLzgStyle(sec.klassisch, sec.skating),
-      lit: false,
-      lengthKm,
-      coords,
-      osmStatus: isOpen ? 'open' : 'closed',
-      source: 'club_feed',
-      sourceLabel: 'lzg.ch',
-      conditionNote: notes.join(' · ') || undefined,
-      updatedAt: statusJson.updatedAt,
-    };
+    setCached(cacheKey, trails, CLUB_FEED_TTL_MS);
+    return trails;
   });
-
-  setCached(cacheKey, trails, CLUB_FEED_TTL_MS);
-  return trails;
 }
 
 const CLUB_FEED_HANDLERS: Record<string, (signal?: AbortSignal) => Promise<TrailSegment[]>> = {

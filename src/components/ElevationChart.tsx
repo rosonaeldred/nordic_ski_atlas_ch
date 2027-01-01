@@ -177,6 +177,7 @@ export function ElevationChart({
           </g>
         )}
       </svg>
+      <p className="text-[10px] text-[#64748B]">{t.elevationSourceNote}</p>
     </div>
   );
 }

@@ -5,7 +5,7 @@ import type {
   TrailStyle,
 } from '../types';
 import {polylineLengthKm} from '../utils/format';
-import {getCached, setCached} from './cache';
+import {dedupeInflight, getCached, setCached} from './cache';
 import {fetchOfficialClubTrails} from './clubFeeds';
 
 const OVERPASS_ENDPOINTS = [
@@ -236,11 +236,12 @@ export async function fetchHubTrails(
   const cached = getCached<TrailSegment[]>(cacheKey);
   if (cached) return cached;
 
-  const [south, west, north, east] = hub.bbox;
-  const query = `[out:json][timeout:18];(way["piste:type"="nordic"](${south},${west},${north},${east});relation["piste:type"="nordic"](${south},${west},${north},${east});relation["route"="ski"](${south},${west},${north},${east}););out body geom;`;
+  return dedupeInflight(cacheKey, async () => {
+    const [south, west, north, east] = hub.bbox;
+    const query = `[out:json][timeout:18];(way["piste:type"="nordic"](${south},${west},${north},${east});relation["piste:type"="nordic"](${south},${west},${north},${east});relation["route"="ski"](${south},${west},${north},${east}););out body geom;`;
 
-  let lastErr: Error | null = null;
-  for (const endpoint of OVERPASS_ENDPOINTS) {
+    let lastErr: Error | null = null;
+    for (const endpoint of OVERPASS_ENDPOINTS) {
     try {
       const url = `${endpoint}?data=${encodeURIComponent(query)}`;
       const res = await fetch(url, {signal});
@@ -412,5 +413,6 @@ export async function fetchHubTrails(
     }
   }
 
-  throw lastErr ?? new Error('Unable to load trails from Overpass API');
+    throw lastErr ?? new Error('Unable to load trails from Overpass API');
+  });
 }

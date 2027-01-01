@@ -33,6 +33,19 @@ export interface GuideCardsCopy {
   hostingBody: string;
 }
 
+export interface AboutCardCopy {
+  title: string;
+  badge: string;
+  body: string;
+  privacyNote: string;
+  githubButton: string;
+}
+
+export interface FaqItem {
+  q: string;
+  a: string;
+}
+
 export interface Translations {
   sportTerm: string;
   navMap: string;
@@ -142,6 +155,7 @@ export interface Translations {
   elevationError: string;
   elevationGain: string;
   elevationLoss: string;
+  elevationSourceNote: string;
   tableSearchPlaceholder: string;
   colArea: string;
   colRegion: string;
@@ -174,6 +188,9 @@ export interface Translations {
   styles: Record<TrailStyle, string>;
   guideTitle: string;
   guideSubtitle: string;
+  aboutCard: AboutCardCopy;
+  faqTitle: string;
+  faqItems: FaqItem[];
   visitLink: string;
   guideSources: GuideSourceItem[];
   guideCards: GuideCardsCopy;
@@ -194,7 +211,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     sportTerm: 'Cross-country',
     navMap: 'Map',
     navAreas: 'Area List',
-    navGuide: 'Data Guide',
+    navGuide: 'About & Data',
     mapFiltersTab: (n) => `Filters & List (${n})`,
     languageLabel: 'Language',
     githubAriaLabel: 'View source repository on GitHub',
@@ -266,7 +283,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     liftNotIncludedNote: 'Add lift ride time separately and check fare validity (GA/Halbtax).',
     liftScheduleLink: 'Lift schedule',
     snowAndConditions: 'Snow & Conditions',
-    modelEstimateDisclaimer: 'Open-Meteo weather model estimate — not an official groomed depth.',
+    modelEstimateDisclaimer: 'Open-Meteo (CC BY 4.0) weather model estimate — not an official groomed depth.',
     tempLabel: 'Temp',
     forecast48hLabel: '48h forecast',
     freshSnow48h: (cm) => `${cm} cm fresh (48h fcst)`,
@@ -300,6 +317,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     elevationError: 'Elevation profile unavailable for this track.',
     elevationGain: 'Climb',
     elevationLoss: 'Descent',
+    elevationSourceNote: 'Elevation profile: © swisstopo (api3.geo.admin.ch)',
     tableSearchPlaceholder: 'Search area or canton...',
     colArea: 'Area',
     colRegion: 'Region',
@@ -358,36 +376,69 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
     guideTitle: 'Data Sources & Transparency',
     guideSubtitle:
-      'Switzerland has no single free open API for live cross-country grooming reports. NordicAtlas CH combines four open public services and flags every estimate or gap honestly.',
+      'Switzerland has no single free open API for live cross-country grooming reports. NordicAtlas CH combines open public services and flags every estimate or gap honestly.',
+    aboutCard: {
+      title: 'About NordicAtlas CH',
+      badge: 'Open Source · GPL-3.0',
+      body: 'An independent, browser-only trip planner for Swiss cross-country skiing powered by live public transport routes (SBB, RhB, PostAuto, cableways), Swisstopo national maps, and open snow & trail data.',
+      privacyNote: 'Zero tracking, zero analytics, zero accounts — your origin and favorites stay strictly in local browser storage.',
+      githubButton: 'Source on GitHub',
+    },
+    faqTitle: 'Frequently Asked Questions',
+    faqItems: [
+      {
+        q: 'Why do some areas show fewer mapped trails (or unnamed segments)?',
+        a: 'Trail lines on the map come from OpenStreetMap volunteers (exceptions like Gantrisch use live club GPX feeds). Routes shorter than 1.5 km are filtered out so connector stubs do not clutter the list, and full resort km come from each area’s verified catalog & InfoSnow link.',
+      },
+      {
+        q: 'Are “Open / Closed” statuses real-time grooming reports?',
+        a: 'Only where an official open club feed or OSM tag provides them (such as Gantrisch lzg.ch). Elsewhere, Open-Meteo snow depth flags bare ground (< 5 cm) as “Likely closed” — always check the linked InfoSnow report & live webcam before traveling.',
+      },
+      {
+        q: 'How is the app polite to public Swiss APIs under high traffic?',
+        a: 'Every visitor caches transit timetables (60 min, 30-min departure buckets), snow models (60 min), OSM tracks (24 h), and elevation profiles (7 days) locally. Transit queries run max 2 at a time with polite pauses, request deduplication, and an automatic 429 rate-limit circuit breaker.',
+      },
+      {
+        q: 'Is there any backend server, telemetry, or cost?',
+        a: 'No. NordicAtlas CH is 100% static HTML/JS hosted cleanly on GitHub Pages under GPL-3.0, with direct browser-to-CORS API calls and no cookies or user tracking.',
+      },
+    ],
     visitLink: 'Visit',
     guideSources: [
       {
         id: 'swisstopo',
-        name: 'Swisstopo WMTS & Elevation API',
-        role: 'Monochrome national topographic map (so trail and transit colors stand out), slope > 30° overlay, and DEM elevation profiles.',
+        name: 'Swisstopo WMTS & Elevation API (© swisstopo)',
+        role: 'Monochrome national topographic map, wildlife quiet zones, slope > 30° layer, and DEM elevation profiles (api3.geo.admin.ch).',
         status: 'Live federal open data',
         url: 'https://www.swisstopo.ch',
       },
       {
         id: 'opendata-transport',
         name: 'Swiss Public Transport API (transport.opendata.ch)',
-        role: 'Real-time SBB, RhB, PostAuto, and many funicular/cableway connections nationwide. Powers both station pins and the Chronotrains-style transit zones.',
+        role: 'Real-time SBB, RhB, PostAuto, and many funicular/cableway connections nationwide. Powers both station pins and transit travel-time zones.',
         status: 'Live public schedule API',
         url: 'https://transport.opendata.ch',
       },
       {
         id: 'osm',
-        name: 'OpenStreetMap (Overpass API)',
-        role: 'Cross-country trail polylines (piste:type=nordic), difficulty ratings, grooming style (classic/skating), and night-lit flags across German, French, and Italian Switzerland.',
-        status: 'Community-mapped vector geometry',
-        url: 'https://www.openstreetmap.org',
+        name: 'OpenStreetMap contributors (ODbL) via Overpass API',
+        role: 'Cross-country trail polylines (piste:type=nordic), difficulty ratings, grooming style (classic/skating), and night-lit flags across Switzerland.',
+        status: 'Community vector geometry (ODbL)',
+        url: 'https://www.openstreetmap.org/copyright',
       },
       {
         id: 'open-meteo',
-        name: 'Open-Meteo Weather API',
+        name: 'Open-Meteo Weather API (CC BY 4.0)',
         role: 'Coordinate-based ambient snow depth (cm), 2m temperature, and 48h snowfall forecast driving the "Likely closed (no snow)" inference.',
-        status: 'Weather model estimate',
+        status: 'Weather model estimate (CC BY 4.0)',
         url: 'https://open-meteo.com',
+      },
+      {
+        id: 'lzg-gantrisch',
+        name: 'Langlaufzentrum Gantrisch (lzg.ch · biketom64/lzg-loipen-gpx)',
+        role: 'Official sector open/closed grooming status JSON and verified GPX tracks powering the live sector breakdown for Gantrisch–Gurnigel.',
+        status: 'Live official club feed',
+        url: 'https://www.lzg.ch',
       },
       {
         id: 'infosnow',
@@ -420,7 +471,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         'Almost every hub in this catalog (37 of 38) has a verified InfoSnow page with live trail counts, snow reports, and timestamps. However, infosnow.ch does not send browser CORS headers for static sites hosted on GitHub Pages, and its structured XML/JSON APIs require partner credentials. Linking directly to each area’s verified page (e.g., Kandersteg id=394, Sunnbüel p=218, Goms p=401) keeps the app accurate, respectful, and $0/month. If you later want automated open-km snapshots for hubs with public embed widgets, a free scheduled GitHub Action can update a static JSON file without adding a backend server.',
       hostingTitle: 'Hosting & Open-Source Note (GitHub Pages Ready)',
       hostingBody:
-        'NordicAtlas CH runs entirely in the browser with no backend server or API keys required. The four live data services (Swisstopo, transport.opendata.ch, OpenStreetMap Overpass, and Open-Meteo) all support CORS and results are cached locally in your browser (20 min for ÖPNV timetables, 30 min for snow models, 24 h for trail geometry) so the app stays fast and polite to public infrastructure—and can be hosted free on GitHub Pages straight from the repository.',
+        'NordicAtlas CH runs entirely in the browser with no backend server or API keys required. The open CORS services (Swisstopo, transport.opendata.ch, OpenStreetMap Overpass, and Open-Meteo) are cached locally in your browser (60 min for ÖPNV timetables & snow models, 24 h for trail geometry, 7 days for elevation profiles) with 2-wide ÖPNV wave throttling and an automatic 429 rate-limit circuit breaker so the app stays polite under traffic spikes.',
     },
     lessonsHeading: 'Lessons & Camps',
     lessonsStaticNote: 'Static seasonal snapshot — click through to verify current dates, pricing & events.',
@@ -438,7 +489,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     sportTerm: 'Langlauf',
     navMap: 'Karte',
     navAreas: 'Gebietsliste',
-    navGuide: 'Datenquellen',
+    navGuide: 'Info & Daten',
     mapFiltersTab: (n) => `Filter & Liste (${n})`,
     languageLabel: 'Sprache',
     githubAriaLabel: 'Quellcode auf GitHub ansehen',
@@ -510,7 +561,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     liftNotIncludedNote: 'Bergbahnzeit separat einrechnen & GA/Halbtax prüfen.',
     liftScheduleLink: 'Fahrplan Bahn',
     snowAndConditions: 'Schnee & Zustand',
-    modelEstimateDisclaimer: 'Open-Meteo-Wettermodell — keine offizielle Loipen-Schneehöhe.',
+    modelEstimateDisclaimer: 'Open-Meteo-Wettermodell (CC BY 4.0) — keine offizielle Loipen-Schneehöhe.',
     tempLabel: 'Temp.',
     forecast48hLabel: '48h-Prognose',
     freshSnow48h: (cm) => `${cm} cm Neuschnee (48h)`,
@@ -544,6 +595,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     elevationError: 'Höhenprofil nicht verfügbar.',
     elevationGain: 'Aufstieg',
     elevationLoss: 'Abstieg',
+    elevationSourceNote: 'Höhenprofil: © swisstopo (api3.geo.admin.ch)',
     tableSearchPlaceholder: 'Gebiet oder Kanton suchen...',
     colArea: 'Gebiet',
     colRegion: 'Region',
@@ -602,36 +654,69 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
     guideTitle: 'Datenquellen & Transparenz',
     guideSubtitle:
-      'In der Schweiz gibt es keine einheitliche freie API für Live-Loipenberichte. NordicAtlas CH kombiniert vier offene Dienste und weist Schätzungen sowie Datenlücken klar aus.',
+      'In der Schweiz gibt es keine einheitliche freie API für Live-Loipenberichte. NordicAtlas CH kombiniert offene Dienste und weist Schätzungen sowie Datenlücken klar aus.',
+    aboutCard: {
+      title: 'Über NordicAtlas CH',
+      badge: 'Open Source · GPL-3.0',
+      body: 'Ein unabhängiger, rein im Browser laufender Tourenplaner für Langlauf in der Schweiz mit Echtzeit-ÖV-Verbindungen (SBB, RhB, PostAuto, Bergbahnen), Swisstopo-Landeskarten und offenen Schnee- & Loipendaten.',
+      privacyNote: 'Kein Tracking, keine Analytics, keine Accounts — Startbahnhof und Favoriten bleiben lokal in deinem Browser.',
+      githubButton: 'Quellcode auf GitHub',
+    },
+    faqTitle: 'Häufige Fragen (FAQ)',
+    faqItems: [
+      {
+        q: 'Warum zeigen manche Gebiete weniger Loipen oder unbenannte Abschnitte?',
+        a: 'Kartenlinien stammen von OpenStreetMap-Freiwilligen (Ausnahmen wie das Gantrisch-Zentrum nutzen offizielle Club-GPX-Daten). Abschnitte unter 1,5 km werden ausgeblendet, damit kurze Zubringer die Liste nicht überladen; Gesamtkilometer stehen im verlinkten InfoSnow-Bericht.',
+      },
+      {
+        q: 'Sind „Offen / Geschlossen“ echte Präparierungs-Meldungen?',
+        a: 'Nur dort, wo ein offizieller Club-Feed (z. B. Gantrisch lzg.ch) oder OSM-Status vorliegt. Sonst markiert Open-Meteo unter 5 cm Naturschnee „Wahrscheinlich zu“ — prüfe vor der Fahrt immer den offiziellen Loipenbericht & die Webcam.',
+      },
+      {
+        q: 'Wie geht die App bei viel Traffic schonend mit öffentlichen APIs um?',
+        a: 'Fahrpläne (60 Min., 30-Min.-Zeitfenster), Schneemodelle (60 Min.), OSM-Tracks (24 Std.) und Höhenprofile (7 Tage) werden lokal gecacht. ÖV-Abfragen laufen maximal zu zweit mit Pausen, Request-Deduplizierung und automatischem 429-Schutzschalter.',
+      },
+      {
+        q: 'Gibt es einen Server, Cookies oder Kosten?',
+        a: 'Nein. NordicAtlas CH ist komplett statisch auf GitHub Pages unter GPL-3.0 – ohne Backend, ohne Cookies und ohne Tracking.',
+      },
+    ],
     visitLink: 'Öffnen',
     guideSources: [
       {
         id: 'swisstopo',
-        name: 'Swisstopo WMTS & Elevation API',
-        role: 'Monochrome Landeskarte (damit Loipen- und Reisezeitfarben klar hervortreten), Ebene Hangneigung > 30° und DEM-Höhenprofile.',
+        name: 'Swisstopo WMTS & Elevation API (© swisstopo)',
+        role: 'Monochrome Landeskarte, Wildruhezonen, Ebene Hangneigung > 30° und DEM-Höhenprofile (api3.geo.admin.ch).',
         status: 'Offene Bundesgeodaten (live)',
         url: 'https://www.swisstopo.ch',
       },
       {
         id: 'opendata-transport',
         name: 'Swiss Public Transport API (transport.opendata.ch)',
-        role: 'Echtzeitverbindungen von SBB, RhB, PostAuto und vielen Bergbahnen schweizweit. Speist sowohl die Stationsmarker als auch die Reisezeitzonen.',
+        role: 'Echtzeitverbindungen von SBB, RhB, PostAuto und vielen Bergbahnen schweizweit. Speist Stationsmarker und Reisezeitzonen.',
         status: 'Öffentliche Fahrplan-API (live)',
         url: 'https://transport.opendata.ch',
       },
       {
         id: 'osm',
-        name: 'OpenStreetMap (Overpass API)',
+        name: 'OpenStreetMap-Mitwirkende (ODbL) via Overpass API',
         role: 'Loipenverläufe (piste:type=nordic), Schwierigkeitsgrade, Laufstile (Klassisch/Skating) und Nachtloipen in der ganzen Schweiz.',
-        status: 'Community-gepflegte Vektordaten',
-        url: 'https://www.openstreetmap.org',
+        status: 'Community-Vektordaten (ODbL)',
+        url: 'https://www.openstreetmap.org/copyright',
       },
       {
         id: 'open-meteo',
-        name: 'Open-Meteo Weather API',
+        name: 'Open-Meteo Weather API (CC BY 4.0)',
         role: 'Koordinatenbasierte Schneehöhe (cm), 2m-Temperatur und 48h-Neuschneeprognose für die Einschätzung „Wahrscheinlich zu (kein Schnee)“.',
-        status: 'Wettermodell-Schätzung',
+        status: 'Wettermodell-Schätzung (CC BY 4.0)',
         url: 'https://open-meteo.com',
+      },
+      {
+        id: 'lzg-gantrisch',
+        name: 'Langlaufzentrum Gantrisch (lzg.ch · biketom64/lzg-loipen-gpx)',
+        role: 'Offizieller Sektor-Live-Status (JSON) und geprüfte GPX-Tracks für die Echtzeit-Sektorenansicht von Gantrisch–Gurnigel.',
+        status: 'Offizieller Live-Club-Feed',
+        url: 'https://www.lzg.ch',
       },
       {
         id: 'infosnow',
@@ -664,7 +749,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         'Fast jedes Gebiet im Katalog (37 von 38) besitzt eine geprüfte InfoSnow-Seite mit offenen Loipenkilometern, Schneehöhen und Zeitstempeln. infosnow.ch sendet jedoch keine Browser-CORS-Header für statische GitHub-Pages-Websites, und strukturierte XML/JSON-APIs erfordern Partner-Zugangsdaten. Direkte Links zur jeweiligen Seite (z. B. Kandersteg id=394, Sunnbüel p=218, Goms p=401) halten die App präzise, fair und bei CHF 0/Monat. Später liesse sich über eine kostenlose geplante GitHub Action ein statisches JSON aktualisieren, ohne einen Backend-Server zu betreiben.',
       hostingTitle: 'Hosting & Open-Source-Hinweis (GitHub Pages bereit)',
       hostingBody:
-        'NordicAtlas CH läuft vollständig im Browser – ganz ohne Backend-Server oder API-Schlüssel. Alle vier Live-Dienste (Swisstopo, transport.opendata.ch, OpenStreetMap Overpass und Open-Meteo) unterstützen CORS, und Resultate werden lokal im Browser zwischengespeichert (20 Min. für ÖPNV-Fahrpläne, 30 Min. für Schneemodelle, 24 Std. für Loipengeometrien), sodass die App schnell und ressourcenschonend bleibt und kostenlos über GitHub Pages gehostet werden kann.',
+        'NordicAtlas CH läuft vollständig im Browser – ganz ohne Backend-Server oder API-Schlüssel. Alle Live-Dienste (Swisstopo, transport.opendata.ch, OpenStreetMap Overpass und Open-Meteo) unterstützen CORS und werden lokal zwischengespeichert (60 Min. für ÖPNV & Schnee, 24 Std. für Loipen, 7 Tage für Höhenprofile), gedrosselt mit max. 2 parallelen ÖV-Anfragen und 429-Schutzschalter.',
     },
     lessonsHeading: 'Kurse & Camps',
     lessonsStaticNote: 'Statische Saisonübersicht — aktuelle Termine, Preise & Events direkt prüfen.',
@@ -682,7 +767,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     sportTerm: 'Ski de fond',
     navMap: 'Carte',
     navAreas: 'Liste',
-    navGuide: 'Données',
+    navGuide: 'À propos & Données',
     mapFiltersTab: (n) => `Filtres & Liste (${n})`,
     languageLabel: 'Langue',
     githubAriaLabel: 'Voir le dépôt source sur GitHub',
@@ -754,7 +839,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     liftNotIncludedNote: 'Ajoutez le temps de remontée et vérifiez la validité AG/Demi-tarif.',
     liftScheduleLink: 'Horaires remontée',
     snowAndConditions: 'Neige & Conditions',
-    modelEstimateDisclaimer: 'Estimation modèle Open-Meteo — pas la hauteur officielle damée.',
+    modelEstimateDisclaimer: 'Estimation modèle Open-Meteo (CC BY 4.0) — pas la hauteur officielle damée.',
     tempLabel: 'Temp.',
     forecast48hLabel: 'Prévision 48h',
     freshSnow48h: (cm) => `${cm} cm fraîche (48h)`,
@@ -788,6 +873,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     elevationError: 'Profil indisponible.',
     elevationGain: 'Montée',
     elevationLoss: 'Descente',
+    elevationSourceNote: 'Profil altimétrique : © swisstopo (api3.geo.admin.ch)',
     tableSearchPlaceholder: 'Rechercher un domaine ou canton...',
     colArea: 'Domaine',
     colRegion: 'Région',
@@ -846,13 +932,39 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
     guideTitle: 'Sources de données & Transparence',
     guideSubtitle:
-      "La Suisse n'a pas d'API publique unique pour les bulletins de pistes. NordicAtlas CH combine quatre services ouverts et signale clairement chaque estimation.",
+      "La Suisse n'a pas d'API publique unique pour les bulletins de pistes. NordicAtlas CH combine des services ouverts et signale clairement chaque estimation.",
+    aboutCard: {
+      title: 'À propos de NordicAtlas CH',
+      badge: 'Open Source · GPL-3.0',
+      body: 'Un planificateur indépendant et sans serveur pour le ski de fond en Suisse : horaires de transports publics en direct (CFF, RhB, CarPostal, remontées), cartes nationales Swisstopo et données neige & pistes ouvertes.',
+      privacyNote: 'Aucun suivi, aucune analytique, aucun compte : votre gare de départ et vos favoris restent localement dans votre navigateur.',
+      githubButton: 'Code sur GitHub',
+    },
+    faqTitle: 'Questions fréquentes (FAQ)',
+    faqItems: [
+      {
+        q: 'Pourquoi certains domaines affichent-ils peu de pistes ou des tronçons sans nom ?',
+        a: 'Les tracés proviennent des contributeurs OpenStreetMap (hors flux officiel comme Gantrisch). Les tronçons de moins de 1,5 km sont filtrés pour garder la liste lisible ; le kilométrage officiel figure sur les liens InfoSnow.',
+      },
+      {
+        q: 'Les statuts « Ouvert / Fermé » viennent-ils des dameuses en temps réel ?',
+        a: 'Uniquement lorsqu’un flux officiel du centre (ex. Gantrisch lzg.ch) ou un tag OSM est disponible. Sinon, Open-Meteo signale < 5 cm de neige comme « Probablement fermé » — vérifiez toujours InfoSnow et la webcam.',
+      },
+      {
+        q: 'Comment l’app ménage-t-elle les API suisses en cas de pic de visites ?',
+        a: 'Les horaires TP (60 min, créneaux de 30 min), modèles neige (60 min), tracés OSM (24 h) et profils MNT (7 jours) sont mis en cache localement, avec file d’attente à 2 requêtes max, déduplication et coupe-circuit automatique HTTP 429.',
+      },
+      {
+        q: 'Y a-t-il un serveur, des cookies ou un coût ?',
+        a: 'Non. NordicAtlas CH est 100 % statique sur GitHub Pages sous licence GPL-3.0, sans backend ni traceur.',
+      },
+    ],
     visitLink: 'Ouvrir',
     guideSources: [
       {
         id: 'swisstopo',
-        name: 'Swisstopo WMTS & Elevation API',
-        role: 'Carte topographique nationale monochrome (pour faire ressortir les pistes et zones de trajet), calque pentes > 30° et profils altimétriques MNT.',
+        name: 'Swisstopo WMTS & Elevation API (© swisstopo)',
+        role: 'Carte topographique nationale monochrome, zones de tranquillité, calque pentes > 30° et profils altimétriques MNT (api3.geo.admin.ch).',
         status: 'Données fédérales ouvertes en direct',
         url: 'https://www.swisstopo.ch',
       },
@@ -865,17 +977,24 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       },
       {
         id: 'osm',
-        name: 'OpenStreetMap (Overpass API)',
-        role: 'Tracés de ski de fond (piste:type=nordic), niveaux de difficulté, styles (classique/skating) et pistes éclairées en Suisse romande, alémanique et italienne.',
-        status: 'Géométrie vectorielle communautaire',
-        url: 'https://www.openstreetmap.org',
+        name: 'Contributeurs OpenStreetMap (ODbL) via Overpass API',
+        role: 'Tracés de ski de fond (piste:type=nordic), niveaux de difficulté, styles (classique/skating) et pistes éclairées dans toute la Suisse.',
+        status: 'Géométrie vectorielle communautaire (ODbL)',
+        url: 'https://www.openstreetmap.org/copyright',
       },
       {
         id: 'open-meteo',
-        name: 'Open-Meteo Weather API',
+        name: 'Open-Meteo Weather API (CC BY 4.0)',
         role: 'Hauteur de neige au sol (cm) par coordonnées, température à 2 m et chutes de neige prévues sur 48h pour estimer « Probablement fermé (sans neige) ».',
-        status: 'Estimation par modèle météo',
+        status: 'Estimation météo (CC BY 4.0)',
         url: 'https://open-meteo.com',
+      },
+      {
+        id: 'lzg-gantrisch',
+        name: 'Langlaufzentrum Gantrisch (lzg.ch · biketom64/lzg-loipen-gpx)',
+        role: 'Statut officiel d’ouverture par secteur (JSON) et traces GPX vérifiées pour l’état en direct de Gantrisch–Gurnigel.',
+        status: 'Flux officiel du centre',
+        url: 'https://www.lzg.ch',
       },
       {
         id: 'infosnow',
@@ -908,7 +1027,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         'Presque chaque domaine du catalogue (37 sur 38) dispose d’une page InfoSnow vérifiée avec km ouverts, hauteur de neige et horodatage. Cependant, infosnow.ch n’envoie pas d’en-têtes CORS pour les sites statiques hébergés sur GitHub Pages et ses API XML/JSON nécessitent un accès partenaire. Lier directement chaque page vérifiée (p. ex. Kandersteg id=394, Sunnbüel p=218, Goms p=401) garde l’application fiable, respectueuse et à 0 CHF/mois. Plus tard, une GitHub Action planifiée gratuite pourra mettre à jour un JSON statique sans serveur.',
       hostingTitle: 'Hébergement & Open Source (prêt pour GitHub Pages)',
       hostingBody:
-        'NordicAtlas CH s’exécute entièrement dans le navigateur sans serveur ni clé API. Les quatre services en direct (Swisstopo, transport.opendata.ch, OpenStreetMap Overpass et Open-Meteo) gèrent le CORS et les résultats sont mis en cache localement (20 min pour les horaires TP, 30 min pour la météo neige, 24 h pour les tracés OSM), ce qui permet un hébergement gratuit directement sur GitHub Pages.',
+        'NordicAtlas CH s’exécute entièrement dans le navigateur sans serveur ni clé API. Les services CORS ouverts (Swisstopo, transport.opendata.ch, OpenStreetMap Overpass et Open-Meteo) sont mis en cache localement (60 min pour les TP et modèles neige, 24 h pour OSM, 7 jours pour le relief), avec file d’attente à 2 requêtes max et coupe-circuit automatique 429.',
     },
     lessonsHeading: 'Cours & Camps',
     lessonsStaticNote: 'Liste statique de saison — vérifiez les dates, tarifs et événements sur le site.',
@@ -926,7 +1045,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     sportTerm: 'Sci di fondo',
     navMap: 'Mappa',
     navAreas: 'Lista aree',
-    navGuide: 'Dati',
+    navGuide: 'Info & Dati',
     mapFiltersTab: (n) => `Filtri & Lista (${n})`,
     languageLabel: 'Lingua',
     githubAriaLabel: 'Vedi repository sorgente su GitHub',
@@ -998,7 +1117,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     liftNotIncludedNote: 'Aggiungi il tempo dell’impianto e verifica AG/Metà-prezzo.',
     liftScheduleLink: 'Orari impianto',
     snowAndConditions: 'Neve e Condizioni',
-    modelEstimateDisclaimer: 'Stima modello Open-Meteo — non è la neve battuta ufficiale.',
+    modelEstimateDisclaimer: 'Stima modello Open-Meteo (CC BY 4.0) — non è la neve battuta ufficiale.',
     tempLabel: 'Temp.',
     forecast48hLabel: 'Previsione 48h',
     freshSnow48h: (cm) => `${cm} cm fresca (48h)`,
@@ -1032,6 +1151,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     elevationError: 'Profilo non disponibile.',
     elevationGain: 'Salita',
     elevationLoss: 'Discesa',
+    elevationSourceNote: 'Profilo altimetrico: © swisstopo (api3.geo.admin.ch)',
     tableSearchPlaceholder: 'Cerca centro o cantone...',
     colArea: 'Centro',
     colRegion: 'Regione',
@@ -1090,13 +1210,39 @@ export const TRANSLATIONS: Record<Language, Translations> = {
     },
     guideTitle: 'Fonti dati e Trasparenza',
     guideSubtitle:
-      'La Svizzera non offre un’unica API pubblica per i bollettini piste. NordicAtlas CH unisce quattro servizi aperti segnalando con chiarezza stime e lacune.',
+      'La Svizzera non offre un’unica API pubblica per i bollettini piste. NordicAtlas CH unisce servizi aperti segnalando con chiarezza stime e lacune.',
+    aboutCard: {
+      title: 'Informazioni su NordicAtlas CH',
+      badge: 'Open Source · GPL-3.0',
+      body: 'Un pianificatore indipendente interamente lato browser per lo sci di fondo in Svizzera con collegamenti pubblici in tempo reale (FFS, RhB, AutoPostale, impianti), carte nazionali Swisstopo e dati aperti su neve e tracciati.',
+      privacyNote: 'Nessun tracciamento, nessuna analitica, nessun account: stazione di partenza e preferiti restano localmente nel browser.',
+      githubButton: 'Codice su GitHub',
+    },
+    faqTitle: 'Domande frequenti (FAQ)',
+    faqItems: [
+      {
+        q: 'Perché alcune aree mostrano meno piste o tratti senza nome?',
+        a: 'I tracciati provengono dai volontari OpenStreetMap (eccetto feed ufficiali come Gantrisch). I segmenti sotto 1,5 km vengono filtrati per mantenere pulita la lista; i km totali ufficiali sono nei link InfoSnow.',
+      },
+      {
+        q: 'Gli stati “Aperto / Chiuso” sono bollettini di battitura in tempo reale?',
+        a: 'Solo dove esiste un feed ufficiale locale (es. Gantrisch lzg.ch) o un tag OSM. Altrove Open-Meteo segnala < 5 cm di neve come “Probabilmente chiuso” — controlla sempre InfoSnow e webcam prima di partire.',
+      },
+      {
+        q: 'Come resta rispettosa delle API pubbliche svizzere sotto alto traffico?',
+        a: 'Orari TP (60 min, finestre da 30 min), modelli neve (60 min), piste OSM (24 h) e profili DEM (7 giorni) restano in cache locale, con coda da max 2 richieste, deduplicazione e blocco automatico su HTTP 429.',
+      },
+      {
+        q: 'Ci sono server backend, cookie o costi?',
+        a: 'No. NordicAtlas CH è 100% statico su GitHub Pages sotto licenza GPL-3.0, senza server né tracciamento.',
+      },
+    ],
     visitLink: 'Apri',
     guideSources: [
       {
         id: 'swisstopo',
-        name: 'Swisstopo WMTS & Elevation API',
-        role: 'Carta topografica nazionale monocromatica (per far risaltare colori di piste e zone di viaggio), livello pendenze > 30° e profili altimetrici DEM.',
+        name: 'Swisstopo WMTS & Elevation API (© swisstopo)',
+        role: 'Carta topografica nazionale monocromatica, zone di tranquillità, livello pendenze > 30° e profili altimetrici DEM (api3.geo.admin.ch).',
         status: 'Dati federali aperti dal vivo',
         url: 'https://www.swisstopo.ch',
       },
@@ -1109,17 +1255,24 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       },
       {
         id: 'osm',
-        name: 'OpenStreetMap (Overpass API)',
-        role: 'Tracciati di sci di fondo (piste:type=nordic), difficoltà, tecnica (classico/skating) e piste illuminate in Svizzera tedesca, romanda e italiana.',
-        status: 'Geometria vettoriale della community',
-        url: 'https://www.openstreetmap.org',
+        name: 'Contributori OpenStreetMap (ODbL) via Overpass API',
+        role: 'Tracciati di sci di fondo (piste:type=nordic), difficoltà, tecnica (classico/skating) e piste illuminate in tutta la Svizzera.',
+        status: 'Geometria vettoriale della community (ODbL)',
+        url: 'https://www.openstreetmap.org/copyright',
       },
       {
         id: 'open-meteo',
-        name: 'Open-Meteo Weather API',
+        name: 'Open-Meteo Weather API (CC BY 4.0)',
         role: 'Altezza neve al suolo (cm) per coordinate, temperatura a 2 m e previsione nevicate 48h alla base della stima “Probabilmente chiuso (senza neve)”.',
-        status: 'Stima da modello meteo',
+        status: 'Stima da modello meteo (CC BY 4.0)',
         url: 'https://open-meteo.com',
+      },
+      {
+        id: 'lzg-gantrisch',
+        name: 'Langlaufzentrum Gantrisch (lzg.ch · biketom64/lzg-loipen-gpx)',
+        role: 'Stato ufficiale dei settori (JSON) e tracce GPX verificate per la vista in tempo reale di Gantrisch–Gurnigel.',
+        status: 'Feed ufficiale del centro',
+        url: 'https://www.lzg.ch',
       },
       {
         id: 'infosnow',
@@ -1152,7 +1305,7 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         'Quasi ogni centro del catalogo (37 su 38) dispone di una pagina InfoSnow verificata con numero di piste aperte, altezze neve e timestamp. Tuttavia infosnow.ch non invia intestazioni CORS per siti statici su GitHub Pages e le API XML/JSON richiedono credenziali partner. Collegare direttamente ciascuna pagina verificata (es. Kandersteg id=394, Sunnbüel p=218, Goms p=401) mantiene l’app accurata, corretta e a 0 CHF/mese. In futuro una GitHub Action pianificata gratuita può aggiornare un JSON statico senza server backend.',
       hostingTitle: 'Hosting e Open Source (pronto per GitHub Pages)',
       hostingBody:
-        'NordicAtlas CH gira interamente nel browser senza server backend né chiavi API. Tutti e quattro i servizi live (Swisstopo, transport.opendata.ch, OpenStreetMap Overpass e Open-Meteo) supportano CORS e i risultati restano in cache locale nel browser (20 min per gli orari TP, 30 min per i modelli neve, 24 h per i tracciati OSM), mantenendo l’app veloce e gratuita su GitHub Pages.',
+        'NordicAtlas CH gira interamente nel browser senza server backend né chiavi API. I servizi CORS aperti (Swisstopo, transport.opendata.ch, OpenStreetMap Overpass e Open-Meteo) restano in cache locale nel browser (60 min per TP e neve, 24 h per tracciati OSM, 7 giorni per altimetria), con coda da max 2 richieste e blocco automatico su errore 429.',
     },
     lessonsHeading: 'Lezioni & Camp',
     lessonsStaticNote: 'Elenco statico stagionale — verifica date, prezzi ed eventi sul sito.',
